@@ -27,5 +27,8 @@ cache cache_tls {
 
     update {
         &session-state:TLS-Session-Data := &session-state:TLS-Session-Data
+        &session-state:Tunnel-Type := &session-state:Tunnel-Type
+        &session-state:Tunnel-Medium-Type := &session-state:Tunnel-Medium-Type
+        &session-state:Tunnel-Private-Group-Id := &session-state:Tunnel-Private-Group-Id
     }
 }
