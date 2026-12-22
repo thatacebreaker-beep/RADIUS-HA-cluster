@@ -8,7 +8,7 @@ secrets:
 
 configs:
   mon_eapol_conf:
-    file: ./radiusmon/eapol_conf
+    file: ./radiusmon-python/eapol_conf
 
 services:
   radius-sslcache-redis-1:
