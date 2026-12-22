@@ -62,7 +62,9 @@ services:
       --requirepass "$${REDIS_PASS}" --masterauth "$${REDIS_PASS}"'
 
   radius-eap-ieee8021x-2:
-    build: .
+    build:
+      context: ./
+      dockerfile: dockerfile
     container_name: RADIUS-EAP-IEEE8021X-2
     restart: unless-stopped
     user: "101:101"
