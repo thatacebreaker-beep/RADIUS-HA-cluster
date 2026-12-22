@@ -178,13 +178,13 @@ docker compose build
 ### Step 2. Configure RADIUS Clients node 1 (`./raddb/clients.conf`)
 FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 
-Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed:
+Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
 client radiusmon-application {
-	ipaddr		= 192.168.10.11/24
+	ipaddr		= 192.168.10.0/24
 	shortname	= radiusmon-application
-	secret		= <radius-client-shared-secret>
+	secret		= <stack-radiusmon-python-secret>
 }
 
 # Example: Additional switch or Wi-Fi access point
@@ -249,13 +249,13 @@ docker compose build
 ### Step 4. Configure RADIUS Clients node 2 (`./raddb/clients.conf`)
 FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 
-Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed:
+Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
 client radiusmon-application {
-	ipaddr		= 192.168.10.12/24
+	ipaddr		= 192.168.10.0/24
 	shortname	= radiusmon-application
-	secret		= <radius-client-shared-secret>
+	secret		= <stack-radiusmon-python-secret>
 }
 
 # Example: Additional switch or Wi-Fi access point
