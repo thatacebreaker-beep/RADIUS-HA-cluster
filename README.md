@@ -83,8 +83,8 @@ redis-cluster.internal.   IN  A   192.168.10.12
 Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes additionaly must include beside a unique radius SAN and a shared radius SAN (example: radius-eap-cluster-vip.internal):
 
 * **Common Name (CN):**
-  * Node 1: `CN=SVC_RADIUS-EAP-IEEE8021X-1`
-  * Node 2: `CN=SVC_RADIUS-EAP-IEEE8021X-2`
+  * Node 1: `CN=RADIUS-EAP-IEEE8021X-1`
+  * Node 2: `CN=RADIUS-EAP-IEEE8021X-2`
 * **Subject Alternative Names (SANs):**
   * `DNS:redis-cluster.internal`
   * `DNS:radius-eap-cluster-vip.internal` (used to pin down 802.1x configs, matching shared radiusservername pined to specific certificate usage on clients, does not need DNS entry)
@@ -217,10 +217,10 @@ FreeRADIUS rejects requests from unknown IP addresses by default. Every Network 
 Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
-client radiusmon-application {
+client radius-eap-service {
 	ipaddr		= 192.168.10.0/24
-	shortname	= radiusmon-application
-	secret		= <stack-radiusmon-python-secret>
+	shortname	= radius-eap-service
+	secret		= <radius-shared-secret>
 }
 ```
 
