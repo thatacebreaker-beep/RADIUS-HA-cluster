@@ -57,8 +57,8 @@ This stack is designed for an active/passive load-balancing topology where **Nod
   * Allow `8082/tcp` from your monitoring/reverse-proxy network.
 * **PKI Certificates (Unique per node):**
   * `ca_chain.pem`: Full Certificate Authority chain.
-  * `server.pem` & `server.key`: Server certificate & private key (must include `DNS:redis-cluster.internal`, node IP SANs, and both `serverAuth` + `clientAuth` EKUs).
-  * `client.pem` & `client.key`: Client certificate & private key for `radiusmon-application`.
+  * `server.pem` & `server.key`: Server certificate & private key (must include `DNS:radius-eap-cluster-vip.internal, DNS:redis-cluster.internal`, node IP SANs, and both `serverAuth` + `clientAuth` EKUs).
+  * `client.pem` & `client.key`: Client certificate & private key for `radiusmon-application`. (can be duplicated from node 1)
 
 ---
 
@@ -80,10 +80,14 @@ redis-cluster.internal.   IN  A   192.168.10.12
 
 ### 2. Certificate SAN & EKU Requirements (`server.pem`)
 
-Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes must include:
+Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes additionaly must include beside a unique radius SAN and a shared radius SAN (example: radius-eap-cluster-vip.internal):
 
+* **Common Name (CN):**
+  * Node 1: `CN=SVC_RADIUS-EAP-IEEE8021X-1`
+  * Node 2: `CN=SVC_RADIUS-EAP-IEEE8021X-2`
 * **Subject Alternative Names (SANs):**
   * `DNS:redis-cluster.internal`
+  * `DNS:radius-eap-cluster-vip.internal` (used to pin down 802.1x configs, matching shared radiusservername pined to specific certificate usage, does not need DNS entry)
   * `IP:192.168.10.11`
   * `IP:192.168.10.12`
 * **Extended Key Usage (EKU):**
