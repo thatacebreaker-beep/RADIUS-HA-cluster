@@ -18,6 +18,49 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
+## External Client Network (`radius-service-net`)
+
+Each node creates an isolated custom Docker bridge network named **`radius-service-net`** (`172.30.10.0/24`) attached to `RADIUS-EAP-IEEE8021X` and `radiusmon-application`. This allows internal synthetic health checks and separate Docker Compose stacks on the same host to send RADIUS requests directly over the internal bridge without traversing the host LAN interface.
+
+### 1. Required `clients.conf` Entry
+
+Ensure the `172.30.10.0/24` subnet is registered in `./raddb/clients.conf` on both nodes so FreeRADIUS accepts packets from `radiusmon-application` and any external containers joined to `radius-service-net`:
+
+```nginx
+client radius-service-net {
+    ipaddr = 172.30.10.0/24
+    shortname = radius-service-net
+    secret = <radius-monitoring-shared-secret>
+}
+```
+
+### 2. Connecting External Containers (`external: true`)
+
+To allow a container in another `docker-compose.yml` stack on the same host to authenticate against FreeRADIUS, attach it to the external `radius-service-net` network and target the container hostname (`RADIUS-EAP-IEEE8021X-1` on Node 1, or `RADIUS-EAP-IEEE8021X-2` on Node 2) on UDP port `1812`:
+
+```yaml
+networks:
+  radius-service-net:
+    external: true
+
+services:
+  external-radius-client:
+    image: your-client-image:latest
+    networks:
+      - radius-service-net
+    environment:
+      RADIUS_HOST: RADIUS-EAP-IEEE8021X-1
+      RADIUS_PORT: "1812"
+```
+
+### 3. Verify Network Attachment
+
+Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-application`, and any external client containers are attached to the `172.30.10.0/24` subnet:
+
+```bash
+docker network inspect radius-service-net
+```
+
 ---
 
 ## Repository Structure
