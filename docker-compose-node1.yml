@@ -13,6 +13,14 @@ configs:
 volumes:
   redis_data:
 
+networks:
+  radius-service-net:
+    name: radius-service-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+
 services:
   radius-sslcache-redis-1:
     image: redis:7.4-alpine
@@ -22,6 +30,9 @@ services:
     read_only: true
     cap_drop:
       - ALL
+    extra_hosts:
+      - "redis-cluster.internal:192.168.10.11"
+      - "redis-cluster.internal:192.168.10.12"
     security_opt:
       - no-new-privileges:true
     environment:
@@ -59,6 +70,8 @@ services:
     restart: unless-stopped
     user: "101:101"
     read_only: true
+    networks:
+      - radius-service-net
     cap_drop:
       - ALL
     security_opt:
@@ -96,13 +109,15 @@ services:
     restart: unless-stopped
     user: "10001:10001"
     read_only: true
+    networks:
+      - radius-service-net
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     environment:
       APP_TZ: ${TZ:-Europe/Amsterdam}
-      RADIUS_IP: ${NODE_IP:-192.168.10.11}
+      RADIUS_IP: RADIUS-EAP-IEEE8021X-1
       RADIUS_PORT: "1812"
       RADIUS_SECRET_FILE: /run/secrets/radius_secret
       TIMEOUT: ${MON_TIMEOUT:-5}
