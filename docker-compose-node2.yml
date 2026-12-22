@@ -75,9 +75,14 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    dns:
+      - ${DNS_SERVER_1:-192.168.10.1}
+      - ${DNS_SERVER_2:-192.168.10.2}
+    dns_search:
+      - ${DNS_SEARCH_DOMAIN:-internal}      
     extra_hosts:
       - "redis-cluster.internal:192.168.10.12"
-      - "redis-cluster.internal:192.168.10.11"      
+      - "redis-cluster.internal:192.168.10.11"     
     environment:
       TZ: ${TZ:-Europe/Amsterdam}
       REDIS_CLUSTER_HOST: ${REDIS_CLUSTER_HOST:-redis-cluster.internal}
