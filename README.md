@@ -175,7 +175,32 @@ docker compose build
 
 ---
 
-### Step 2: Prepare Node 2 (`192.168.10.12`)
+### Step 2. Configure RADIUS Clients node 1 (`./raddb/clients.conf`)
+FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
+
+Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed:
+
+```text
+client radiusmon-application {
+	ipaddr		= 192.168.10.0/24
+	shortname	= radiusmon-application
+	secret		= <radius-client-shared-secret>
+}
+
+# Example: Additional switch or Wi-Fi access point
+client switch-core-01 {
+	ipaddr		= 192.168.10.2
+	shortname	= switch-core-01
+	secret		= <another-shared-secret>
+}
+```
+
+* **`ipaddr`:** Single IPv4/IPv6 address or CIDR subnet of the authenticator sending RADIUS packets.
+* **`shortname`:** Label used in FreeRADIUS logs to identify the client.
+* **`secret`:** Shared secret configured identically on both FreeRADIUS and your client device. Generate a strong random string with `openssl rand -base64 32`.
+
+
+### Step 3: Prepare Node 2 (`192.168.10.12`)
 
 Navigate to the repository root on **Node 2** and configure it using the secrets generated on Node 1:
 
@@ -221,7 +246,26 @@ docker compose build
 
 ---
 
-### Step 3: Start Both Stacks
+### Step 4. Configure RADIUS Clients node 2 (`./raddb/clients.conf`)
+FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
+
+Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed:
+
+```text
+client radiusmon-application {
+	ipaddr		= 192.168.10.0/24
+	shortname	= radiusmon-application
+	secret		= <radius-client-shared-secret>
+}
+
+# Example: Additional switch or Wi-Fi access point
+client switch-core-01 {
+	ipaddr		= 192.168.10.2
+	shortname	= switch-core-01
+	secret		= <another-shared-secret>
+}
+```
+### Step 5: Start Both Stacks
 
 Start the containers in detached mode on **Node 1**:
 
@@ -239,7 +283,7 @@ docker compose up -d --build
 
 ---
 
-### Step 4: Initialize & Verify the TLS Redis Cluster
+### Step 6: Initialize & Verify the TLS Redis Cluster
 
 On **Node 1**, join both Redis nodes into a 2-master TLS cluster using the mounted Docker secret:
 
