@@ -1,6 +1,6 @@
 # RADIUS-HA-Cluster (Dual FreeRADIUS + TLS Redis Cluster + Synthetic Monitoring)
 
-A hardened, two-node High-Availability (HA) Docker Compose deployment for **IEEE 802.1X EAP-TLS** network authentication. Each node runs a dedicated **FreeRADIUS** server, a **TLS-enabled Redis Cluster** node for shared EAP-TLS session resumption tickets, and a **synthetic EAP-TLS monitoring dashboard** (`radiusmon-python`).
+A hardened, two-node High-Availability (HA) Docker Compose deployment for **[thatacebreaker-beep/RADIUS-EAP-IEEE8021X](https://github.com/thatacebreaker-beep/RADIUS-EAP-IEEE8021X)** network authentication. Each node runs a dedicated **[FreeRADIUS/freeradius-server](https://github.com/FreeRADIUS/freeradius-server)** server, a **TLS-enabled Redis Cluster** node for shared EAP-TLS session resumption tickets, and a **[thatacebreaker-beep/radiusmon-python](https://github.com/thatacebreaker-beep/radiusmon-python)** (`radiusmon-python`).
 
 ---
 
