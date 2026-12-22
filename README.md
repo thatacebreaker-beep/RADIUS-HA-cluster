@@ -87,7 +87,7 @@ Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the 
   * Node 2: `CN=SVC_RADIUS-EAP-IEEE8021X-2`
 * **Subject Alternative Names (SANs):**
   * `DNS:redis-cluster.internal`
-  * `DNS:radius-eap-cluster-vip.internal` (used to pin down 802.1x configs, matching shared radiusservername pined to specific certificate usage, does not need DNS entry)
+  * `DNS:radius-eap-cluster-vip.internal` (used to pin down 802.1x configs, matching shared radiusservername pined to specific certificate usage on clients, does not need DNS entry)
   * `IP:192.168.10.11`
   * `IP:192.168.10.12`
 * **Extended Key Usage (EKU):**
