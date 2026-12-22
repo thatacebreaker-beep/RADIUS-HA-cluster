@@ -18,6 +18,22 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
+### Internal Docker bridge network (for radiusmon-application & external containers)
+client radius-service-net {
+    ipaddr = 172.30.10.0/24
+    shortname = radius-service-net
+    secret = <radius-shared-secret>
+}
+
+### Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
+client radius-eap-service {
+    ipaddr = 192.168.10.0/24
+    shortname = radius-eap-service
+    secret = <radius-shared-secret>
+}
+
+---
+
 ## Repository Structure
 
 ```text
