@@ -110,7 +110,7 @@ save ns config
 │   │   └── eap                  # EAP-TLS config with external session cache
 │   └── sites-enabled/
 │       └── default              # Virtual server calling cache_tls on session load/store
-├── radiusmon/                   # Synthetic monitoring application files
+├── radiusmon-python/                   # Synthetic monitoring application files
 │   ├── dockerfile
 │   └── eapol_conf
 ├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
