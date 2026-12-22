@@ -336,4 +336,4 @@ docker exec -it radius-sslcache-redis-2 sh -c \
 
 * **Hardened Containers:** All services run as unprivileged users (`999` for Redis, `101` for FreeRADIUS, `10001` for `radiusmon`), with `read_only: true` root filesystems, `cap_drop: [ALL]`, `no-new-privileges:true`, and `0400` Docker secrets.
 * **EAP Handshake Stickiness:** Because multi-packet EAP-TLS handshakes keep active OpenSSL state in RAM until completion, configure your upstream switch or load balancer with source-IP or `Calling-Station-Id` persistence. Once authenticated, Redis shares the session ticket so subsequent reconnections resume across either node.
-* **Ephemeral Cluster State:** Redis `/data/nodes.conf` can be stored in-memory uncommenting docker-compose (# - /data:uid=999,gid=999,size=64m) `tmpfs`. Note:If a host reboots, re-run Step 4 to re-initialize the cluster topology.
+* **Ephemeral Cluster State:** Redis `/data/nodes.conf` can be stored in-memory uncommenting docker-compose (# - /data:uid=999,gid=999,size=64m) `tmpfs`, commenting out docker-compose (- redis_data:/data) `volumes`. Note:If a host reboots, re-run Step 4 to re-initialize the cluster topology.
