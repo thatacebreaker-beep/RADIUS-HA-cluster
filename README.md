@@ -2,7 +2,9 @@
 
 A hardened, two-node High-Availability (HA) Docker Compose deployment for **[thatacebreaker-beep/RADIUS-EAP-IEEE8021X](https://github.com/thatacebreaker-beep/RADIUS-EAP-IEEE8021X)** network authentication. Each node runs a dedicated **[FreeRADIUS/freeradius-server](https://github.com/FreeRADIUS/freeradius-server)** server, a **TLS-enabled Redis Cluster** node for shared EAP-TLS session resumption tickets, with a buildin **[thatacebreaker-beep/radiusmon-python](https://github.com/thatacebreaker-beep/radiusmon-python)** (`HTTP health-check endpoint for RADIUS EAP-TLS authentication (synthetic Authentication check)`).
 
-For use in active/passive loadbalance constuction. Node 1 & node 2 always run and share the redis tls_cache. By default All authentication requests go to Active node 1 only. If node 1 service failes, load balancer HTTP monitor activates backend node 2 (seamles tranfering cached_tls sessions). Radius IEEE8021X points to Load balance IP. only load balances radius ip is set on managed switches, Upstream Radius-proxy, Wi-Fi access points)
+### Example Usage (Active / Passive Load Balancing)
+
+This stack is designed for an active/passive load-balancing topology where **Node 1** and **Node 2** remain online continuously and replicate EAP-TLS session tickets (`TLS-Session-Data`) across the mutual-TLS Redis Cluster. All network infrastructure—such as managed switches, Wi-Fi access points, and upstream RADIUS proxies—points exclusively to the load balancer Virtual IP (`192.168.10.100`). Under normal operation, all 802.1X authentication traffic routes to **Node 1**. If Node 1 fails its synthetic `radiusmon` HTTP health check, the load balancer automatically fails over to **Node 2**, allowing clients to seamlessly resume cached TLS sessions without re-authenticating from scratch.
 
 ## Load Balancer Configuration (Citrix NetScaler / ADC)
 
