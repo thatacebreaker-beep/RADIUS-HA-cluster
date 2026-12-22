@@ -136,7 +136,7 @@ extra_hosts:
 * **Custom IP Note:** If your nodes use IP addresses other than `192.168.10.11` and `192.168.10.12`, update the two `extra_hosts` entries in both Compose files to match your host IPs.
 
 
-### 2. Certificate SAN & EKU Requirements (`server.pem`)
+### 3. Certificate SAN & EKU Requirements (`server.pem`)
 
 Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes additionaly must include beside a unique radius SAN and a shared radius SAN (example: radius-eap-cluster-vip.internal):
 
@@ -152,7 +152,7 @@ Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the 
   * `TLS Web Server Authentication` (`serverAuth`)
   * `TLS Web Client Authentication` (`clientAuth`)
 
-### 3. Verify DNS Resolution
+### 4. Verify DNS Resolution
 
 Confirm both IPs resolve on each host before starting the stack:
 
@@ -170,7 +170,6 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 
 * **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
 * **NetScaler SNIP in `clients.conf`:** Add your NetScaler Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
-* **Configure RADIUS Clients node 1 (`./raddb/clients.conf`) FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 * **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
 
 ### 1. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
@@ -275,7 +274,7 @@ docker compose build
 ### Step 2. Configure RADIUS Clients node 1 (`./raddb/clients.conf`)
 FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 
-Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
+Replace `<radius-monitoring-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
 client radius-service-net {
@@ -349,7 +348,7 @@ docker compose build
 ### Step 4. Configure RADIUS Clients node 2 (`./raddb/clients.conf`)
 FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 
-Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
+Replace `<radius-monitoring-shared-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
 client radius-service-net {
@@ -421,4 +420,4 @@ docker exec -it radius-sslcache-redis-2 sh -c \
 
 * **Hardened Containers:** All services run as unprivileged users (`999` for Redis, `101` for FreeRADIUS, `10001` for `radiusmon`), with `read_only: true` root filesystems, `cap_drop: [ALL]`, `no-new-privileges:true`, and `0400` Docker secrets.
 * **EAP Handshake Stickiness:** Because multi-packet EAP-TLS handshakes keep active OpenSSL state on volume (or RAM) until completion, configure your upstream switch or load balancer with source-IP or `Calling-Station-Id` persistence. Once authenticated, Redis shares the session ticket so subsequent reconnections resume across either node.
-* **Ephemeral Cluster State:** Redis `/data/nodes.conf` can be stored in-memory uncommenting docker-compose (# - /data:uid=999,gid=999,size=64m) `tmpfs`, commenting out docker-compose (- redis_data:/data) `volumes`. Note:If a host reboots, re-run Step 6 to re-initialize the cluster topology.
+* **Ephemeral Cluster State:** Redis `/data/nodes.conf` can be stored in-memory uncommenting docker-compose (# - /data:uid=999,gid=999,size=64m) `tmpfs`, commenting out docker-compose (- redis_data:/data) `volumes`. Note:If a host reboots, re-run Step 7 to re-initialize the cluster topology.
