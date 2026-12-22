@@ -111,9 +111,30 @@ Configure two `A` records under the shared hostname `redis-cluster.internal` in 
 redis-cluster.internal.   IN  A   192.168.10.11
 redis-cluster.internal.   IN  A   192.168.10.12
 ```
+Both `docker-compose-node1.yml` and `docker-compose-node2.yml` by default include an `extra_hosts` block inside the `RADIUS-EAP-IEEE8021X` service that maps `redis-cluster.internal` directly to both node IPs inside the container's `/etc/hosts`, Remove it and update the stack to use DNS:
+
+```yaml
+dns:
+   - ${DNS_SERVER_1:-192.168.10.1}
+   - ${DNS_SERVER_2:-192.168.10.2}
+```
 
 * **Bootstrap Seed Resilience:** FreeRADIUS uses `redis-cluster.internal` as a seed endpoint when initializing its connection pool. Listing both IPs ensures FreeRADIUS can still discover the cluster map if either node is offline during a container restart.
 * **Direct Slot Routing:** Once connected, FreeRADIUS routes keys directly to `192.168.10.11:6379` or `192.168.10.12:6379` based on Redis hash-slot ownership. Putting a VIP or proxy in front of Redis breaks `MOVED` redirections and causes TLS verification failures.
+
+### 2. Pre-Configured `extra_hosts` (Optional Internal DNS)
+
+Both `docker-compose-node1.yml` and `docker-compose-node2.yml` by default include an `extra_hosts` block inside the `RADIUS-EAP-IEEE8021X` service that maps `redis-cluster.internal` directly to both node IPs inside the container's `/etc/hosts`:
+
+```yaml
+extra_hosts:
+  - "redis-cluster.internal:192.168.10.11"
+  - "redis-cluster.internal:192.168.10.12"
+```
+
+* **Zero External DNS Dependency:** Because these static entries are injected at container startup, configuring round-robin `A` records in your internal DNS server or editing `/etc/hosts` on the Docker hosts is **optional**.
+* **Custom IP Note:** If your nodes use IP addresses other than `192.168.10.11` and `192.168.10.12`, update the two `extra_hosts` entries in both Compose files to match your host IPs.
+
 
 ### 2. Certificate SAN & EKU Requirements (`server.pem`)
 
