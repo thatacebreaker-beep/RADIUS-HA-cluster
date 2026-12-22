@@ -138,7 +138,7 @@ extra_hosts:
 
 ### 3. Certificate SAN & EKU Requirements (`server.pem`)
 
-Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes additionaly must include beside a unique radius SAN and a shared radius SAN (example: radius-eap-cluster-vip.internal):
+Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes additionaly must include beside a unique radius CN and a shared radius SAN (example: radius-eap-cluster-vip.internal):
 
 * **Common Name (CN):**
   * Node 1: `CN=RADIUS-EAP-IEEE8021X-1`
