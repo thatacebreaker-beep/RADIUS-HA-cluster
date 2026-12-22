@@ -1,0 +1,31 @@
+# ./raddb/mods-enabled/cache_tls
+
+cache cache_tls {
+    driver = "redis"
+    key = "%{session-state:TLS-Session-Id}"
+    ttl = 86400
+
+    redis {
+        server = "$ENV{REDIS_CLUSTER_HOST}"
+        port = $ENV{REDIS_CLUSTER_PORT}
+        password = "$ENV{REDIS_PASSWORD}"
+        use_cluster_map = yes
+        use_tls = yes
+
+        tls {
+            ca_file = "/etc/raddb/certs/ca_chain.pem"
+            certificate_file = "/etc/raddb/certs/server.pem"
+            private_key_file = "/etc/raddb/certs/server.key"
+        }
+
+        pool {
+            start = 2
+            min = 2
+            max = 10
+        }
+    }
+
+    update {
+        &session-state:TLS-Session-Data := &session-state:TLS-Session-Data
+    }
+}

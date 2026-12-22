@@ -1,0 +1,102 @@
+# Node 1 deployment: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# bash
+rename docker-compose-node1.yml docker-compose.yml
+mkdir -p certs
+chmod 700 certs
+
+# Add your PEM files and shared secret (unique radius and monitoring cert per node)
+cp /path/to/ca_chain.pem certs/ca_chain.pem
+cp /path/to/client.pem certs/client.pem
+cp /path/to/client.key certs/client.key
+cp /path/to/server.pem certs/server.pem
+cp /path/to/server.key certs/server.key
+
+# generate redis secret
+printf '%s' "$(openssl rand -base64 32)" > ./certs/redis_secret.txt && \
+echo "copy redis_secret and temporarly save this for node 2 setup:"
+echo ""
+cat ./certs/redis_secret.txt
+echo ""
+
+# generate redis secret
+printf '%s' "$(openssl rand -base64 32)" > ./certs/radius_secret.txt && \
+echo "copy radius_secret and temporarly save this for node 2 setup:"
+echo ""
+cat ./certs/radius_secret.txt
+echo ""
+
+# set proper permissions
+chmod 644 ./certs/*
+
+# generate .env
+printf '%s\n' \
+  'NODE_IP=192.168.10.11' \
+  'REDIS_CLUSTER_HOST=redis-cluster.internal' \
+  'REDIS_CLUSTER_PORT=6379' \
+  'TZ=Europe/Amsterdam' \
+  'MON_TIMEOUT=5' \
+  'MON_COOLDOWN=9' \
+  'MON_REFRESH=10' > .env && chmod 600 .env
+
+docker compose build
+ 
+
+
+# copy the displayed redis secret, 
+# Node 2: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# bash
+rename docker-compose-node2.yml docker-compose.yml
+mkdir -p certs
+chmod 700 certs
+
+# Add your PEM files and shared secret (unique radius and monitoring cert per node)
+cp /path/to/ca_chain.pem certs/ca_chain.pem
+cp /path/to/client.pem certs/client.pem
+cp /path/to/client.key certs/client.key
+cp /path/to/server.pem certs/server.pem
+cp /path/to/server.key certs/server.key
+
+# config redis_secret (copied from node 1 setup)
+printf '%s' "redis_secret" > ./certs/redis_secret.txt
+
+# config radius_secret (copied from node 1 setup)
+printf '%s' "radius_secret" > ./certs/radius_secret.txt
+
+# set proper permissions
+chmod 644 ./certs/*
+
+# generate .env
+printf '%s\n' \
+  'NODE_IP=192.168.10.12' \
+  'REDIS_CLUSTER_HOST=redis-cluster.internal' \
+  'REDIS_CLUSTER_PORT=6379' \
+  'TZ=Europe/Amsterdam' \
+  'MON_TIMEOUT=5' \
+  'MON_COOLDOWN=9' \
+  'MON_REFRESH=10' > .env && chmod 600 .env
+
+docker compose build
+
+# Node 1: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# start stack
+docker compose up -d --build
+
+# Node 2: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# start stack
+docker compose up -d --build
+
+# Node 1: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# Initialize Redis Cluster (first-init from Node 1 using generated Docker secret)
+docker exec -it radius-sslcache-redis-1 sh -c \
+  'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
+  -a "$(cat /run/secrets/redis_secret)" \
+  --cluster create 192.168.10.11:6379 192.168.10.12:6379 \
+  --cluster-replicas 0 --cluster-yes'
+
+# Node 2: (host) (from within compose folder root) cd /RADIUS-HA-cluster
+# Verify Redis Cluster (from Node 2 using set Docker secret from node 1)
+docker exec -it radius-sslcache-redis-2 sh -c \
+  'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
+  -a "$(cat /run/secrets/redis_secret)" \
+  cluster info'
+

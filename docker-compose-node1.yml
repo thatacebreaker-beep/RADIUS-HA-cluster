@@ -1,0 +1,129 @@
+secrets:
+  redis_secret:
+    file: ./certs/redis_secret.txt
+  radius_secret:
+    file: ./certs/radius_secret.txt
+  mon_client_key:
+    file: ./certs/client.key
+
+configs:
+  mon_eapol_conf:
+    file: ./radiusmon/eapol_conf
+
+services:
+  radius-sslcache-redis-1:
+    image: redis:7.4-alpine
+    container_name: radius-sslcache-redis-1
+    restart: unless-stopped
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      REDIS_ANNOUNCE_IP: ${NODE_IP:-192.168.10.11}
+      REDIS_PORT: ${REDIS_CLUSTER_PORT:-6379}
+    tmpfs:
+      - /data:uid=999,gid=999,size=64m
+      - /tmp:noexec,nosuid,size=16m
+    volumes:
+      - ./certs/ca_chain.pem:/tls/ca_chain.pem:ro
+      - ./certs/server.pem:/tls/server.pem:ro
+      - ./certs/server.key:/tls/server.key:ro
+    secrets:
+      - source: redis_secret
+        uid: "999"
+        gid: "999"
+        mode: 0400
+    ports:
+      - "${NODE_IP:-192.168.10.11}:6379:6379"
+      - "${NODE_IP:-192.168.10.11}:16379:16379"
+    command: >
+      sh -c 'REDIS_PASS="$$(cat /run/secrets/redis_secret)" &&
+      exec redis-server --port 0 --tls-port "$${REDIS_PORT}"
+      --tls-cert-file /tls/server.pem --tls-key-file /tls/server.key --tls-ca-cert-file /tls/ca_chain.pem
+      --tls-cluster yes --tls-replication yes
+      --cluster-enabled yes --cluster-config-file /data/nodes.conf --cluster-node-timeout 5000
+      --cluster-announce-ip "$${REDIS_ANNOUNCE_IP}" --cluster-announce-port "$${REDIS_PORT}" --cluster-announce-bus-port 16379
+      --requirepass "$${REDIS_PASS}" --masterauth "$${REDIS_PASS}"'
+
+  radius-eap-ieee8021x-1:
+    build: .
+    container_name: RADIUS-EAP-IEEE8021X-1
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      REDIS_CLUSTER_HOST: ${REDIS_CLUSTER_HOST:-redis-cluster.internal}
+      REDIS_CLUSTER_PORT: ${REDIS_CLUSTER_PORT:-6379}
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+      - /var/run/freeradius:uid=101,gid=101,size=8m
+      - /var/log/freeradius:uid=101,gid=101,size=32m
+    volumes:
+      - ./raddb:/etc/raddb:ro
+      - ./certs/ca_chain.pem:/etc/raddb/certs/ca_chain.pem:ro
+      - ./certs/server.pem:/etc/raddb/certs/server.pem:ro
+      - ./certs/server.key:/etc/raddb/certs/server.key:ro
+    secrets:
+      - source: redis_secret
+        uid: "101"
+        gid: "101"
+        mode: 0400
+    ports:
+      - "${NODE_IP:-192.168.10.11}:1812:1812/udp"
+      - "${NODE_IP:-192.168.10.11}:1813:1813/udp"
+    entrypoint: >
+      sh -c 'export REDIS_PASSWORD="$$(cat /run/secrets/redis_secret)" &&
+      exec /docker-entrypoint.sh freeradius -f'
+
+  radiusmon-application-1:
+    build:
+      context: ./radiusmon
+      dockerfile: dockerfile
+    container_name: radiusmon-application-1
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_TZ: ${TZ:-Europe/Amsterdam}
+      RADIUS_IP: ${NODE_IP:-192.168.10.11}
+      RADIUS_PORT: "1812"
+      RADIUS_SECRET_FILE: /run/secrets/radius_secret
+      TIMEOUT: ${MON_TIMEOUT:-5}
+      COOLDOWN: ${MON_COOLDOWN:-9}
+      REFRESH_INTERVAL: ${MON_REFRESH:-10}
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,noexec,nosuid,size=16m
+    volumes:
+      - ./certs/ca_chain.pem:/etc/eapol_test/ca_chain.pem:ro
+      - ./certs/client.pem:/etc/eapol_test/client.pem:ro
+    configs:
+      - source: mon_eapol_conf
+        target: /etc/eapol_test/eapol_conf
+        mode: 0444
+    secrets:
+      - source: radius_secret
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
+      - source: mon_client_key
+        target: /etc/eapol_test/client.key
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
+    ports:
+      - "${NODE_IP:-192.168.10.11}:8082:8082"
+    depends_on:
+      - radius-eap-ieee8021x-1
