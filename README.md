@@ -53,14 +53,6 @@ services:
       RADIUS_PORT: "1812"
 ```
 
-### 3. Verify Network Attachment
-
-Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-application`, and any external client containers are attached to the `172.30.10.0/24` subnet:
-
-```bash
-docker network inspect radius-service-net
-```
-
 ---
 
 ## Repository Structure
@@ -347,7 +339,15 @@ client radius-eap-service {
 }
 ```
 
-### Step 5: Start Both Stacks
+
+### 5. Verify Network Attachment
+
+Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-application`, and any external client containers are attached to the `172.30.10.0/24` subnet:
+
+```bash
+docker network inspect radius-service-net
+```
+### Step 6: Start Both Stacks
 
 Start the containers in detached mode on **Node 1**:
 
@@ -365,7 +365,7 @@ docker compose up -d --build
 
 ---
 
-### Step 6: Initialize & Verify the TLS Redis Cluster
+### Step 7: Initialize & Verify the TLS Redis Cluster
 
 On **Node 1**, join both Redis nodes into a 2-master TLS cluster using the mounted Docker secret:
 
