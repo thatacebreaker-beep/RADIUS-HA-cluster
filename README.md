@@ -18,6 +18,35 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
+## Repository Structure
+
+```text
+/RADIUS-HA-cluster
+├── certs/                       # (Git-ignored) PKI files & Docker secret files
+│   ├── ca_chain.pem
+│   ├── server.pem
+│   ├── server.key
+│   ├── client.pem
+│   ├── client.key
+│   ├── redis_secret.txt
+│   └── radius_secret.txt
+├── raddb/                       # FreeRADIUS configuration mounted read-only
+│   ├── clients.conf
+│   ├── mods-enabled/
+│   │   ├── cache_tls            # Redis Cluster TLS cache driver config
+│   │   └── eap                  # EAP-TLS config with external session cache
+│   └── sites-enabled/
+│       └── default              # Virtual server calling cache_tls on session load/store
+├── radiusmon-python/                   # Synthetic monitoring application files
+│   ├── dockerfile
+│   └── eapol_conf
+├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
+├── docker-compose-node1.yml     # Stack definition for Node 1
+├── docker-compose-node2.yml     # Stack definition for Node 2
+└── .env                         # (Git-ignored) Node-specific environment variables
+```
+
+---
 ## Prerequisites
 
 * **Two Docker Hosts** running Docker Engine & Docker Compose v2+ (e.g., `192.168.10.11` and `192.168.10.12`).
@@ -123,34 +152,6 @@ set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 -backupVServer VS_RADIUS-EAP-IEEE8
 
 # 7. Save Running Config
 save ns config
-```
-
-## Repository Structure
-
-```text
-/RADIUS-HA-cluster
-├── certs/                       # (Git-ignored) PKI files & Docker secret files
-│   ├── ca_chain.pem
-│   ├── server.pem
-│   ├── server.key
-│   ├── client.pem
-│   ├── client.key
-│   ├── redis_secret.txt
-│   └── radius_secret.txt
-├── raddb/                       # FreeRADIUS configuration mounted read-only
-│   ├── clients.conf
-│   ├── mods-enabled/
-│   │   ├── cache_tls            # Redis Cluster TLS cache driver config
-│   │   └── eap                  # EAP-TLS config with external session cache
-│   └── sites-enabled/
-│       └── default              # Virtual server calling cache_tls on session load/store
-├── radiusmon-python/                   # Synthetic monitoring application files
-│   ├── dockerfile
-│   └── eapol_conf
-├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
-├── docker-compose-node1.yml     # Stack definition for Node 1
-├── docker-compose-node2.yml     # Stack definition for Node 2
-└── .env                         # (Git-ignored) Node-specific environment variables
 ```
 
 ---
