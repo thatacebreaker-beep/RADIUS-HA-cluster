@@ -104,7 +104,7 @@ services:
   radiusmon-application-2:
     build:
       context: ./radiusmon-python
-      dockerfile: dockerfile
+      dockerfile: Dockerfile
     container_name: radiusmon-application-2
     restart: unless-stopped
     user: "10001:10001"
