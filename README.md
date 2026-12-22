@@ -18,24 +18,6 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
-## Docker networks
-
-## Internal Docker bridge network (for radiusmon-application & external containers)
-```bash
-client radius-service-net {
-    ipaddr = 172.30.10.0/24
-    shortname = radius-service-net
-    secret = <radius-shared-secret>
-}
-
-## Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
-client radius-eap-service {
-    ipaddr = 192.168.10.0/24
-    shortname = radius-eap-service
-    secret = <radius-shared-secret>
-}
-```
-
 ---
 
 ## Repository Structure
@@ -206,12 +188,12 @@ cp /path/to/server.pem certs/server.pem
 cp /path/to/server.key certs/server.key
 
 # Generate Redis Cluster secret (save output for Node 2)
-printf '%s' "\$(openssl rand -base64 32)" > ./certs/redis_secret.txt && \
+printf '%s' "$(openssl rand -base64 32)" > ./certs/redis_secret.txt && \
 echo "Copy redis_secret and temporarily save this for Node 2 setup:" && \
 echo "" && cat ./certs/redis_secret.txt && echo ""
 
 # Generate RADIUS client shared secret (save output for Node 2 and raddb/clients.conf)
-printf '%s' "\$(openssl rand -base64 32)" > ./certs/radius_secret.txt && \
+printf '%s' "$(openssl rand -base64 32)" > ./certs/radius_secret.txt && \
 echo "Copy radius_secret and temporarily save this for Node 2 setup:" && \
 echo "" && cat ./certs/radius_secret.txt && echo ""
 
@@ -237,19 +219,24 @@ FreeRADIUS rejects requests from unknown IP addresses by default. Every Network 
 Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
+client radius-service-net {
+    ipaddr = 172.30.10.0/24
+    shortname = radius-service-net
+    secret = <radius-monitoring-shared-secret>
+}
+
+## Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
 client radius-eap-service {
-	ipaddr		= 192.168.10.0/24
-	shortname	= radius-eap-service
-	secret		= <radius-shared-secret>
+    ipaddr = 192.168.10.0/24
+    shortname = radius-eap-service
+    secret = <radius-shared-secret>
 }
 ```
-
----
-
 * **`ipaddr`:** Single IPv4/IPv6 address or CIDR subnet of the authenticator sending RADIUS packets.
 * **`shortname`:** Label used in FreeRADIUS logs to identify the client.
 * **`secret`:** Shared secret configured identically on both FreeRADIUS and your client device. Generate a strong random string with `openssl rand -base64 32`.
 
+---
 
 ### Step 3: Prepare Node 2 (`192.168.10.12`)
 
@@ -303,12 +290,20 @@ FreeRADIUS rejects requests from unknown IP addresses by default. Every Network 
 Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
 
 ```text
-client radiusmon-application {
-	ipaddr		= 192.168.10.0/24
-	shortname	= radiusmon-application
-	secret		= <stack-radiusmon-python-secret>
+client radius-service-net {
+    ipaddr = 172.30.10.0/24
+    shortname = radius-service-net
+    secret = <radius-monitoring-shared-secret>
+}
+
+## Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
+client radius-eap-service {
+    ipaddr = 192.168.10.0/24
+    shortname = radius-eap-service
+    secret = <radius-shared-secret>
 }
 ```
+
 ### Step 5: Start Both Stacks
 
 Start the containers in detached mode on **Node 1**:
@@ -335,7 +330,7 @@ On **Node 1**, join both Redis nodes into a 2-master TLS cluster using the mount
 cd /RADIUS-HA-cluster
 docker exec -it radius-sslcache-redis-1 sh -c \
   'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
-  -a "\$(cat /run/secrets/redis_secret)" \
+  -a "$(cat /run/secrets/redis_secret)" \
   --cluster create 192.168.10.11:6379 192.168.10.12:6379 \
   --cluster-replicas 0 --cluster-yes'
 ```
@@ -346,7 +341,7 @@ On **Node 2**, verify that the cluster is healthy and both nodes are connected (
 cd /RADIUS-HA-cluster
 docker exec -it radius-sslcache-redis-2 sh -c \
   'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
-  -a "\$(cat /run/secrets/redis_secret)" \
+  -a "$(cat /run/secrets/redis_secret)" \
   cluster info'
 ```
 
