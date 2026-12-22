@@ -365,15 +365,9 @@ client radius-eap-service {
 }
 ```
 
+---
 
-### 5. Verify Network Attachment
-
-Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-application`, and any external client containers are attached to the `172.30.10.0/24` subnet:
-
-```bash
-docker network inspect radius-service-net
-```
-### Step 6: Start Both Stacks
+### Step 5: Start Both Stacks
 
 Start the containers in detached mode on **Node 1**:
 
@@ -387,6 +381,16 @@ Start the containers in detached mode on **Node 2**:
 ```bash
 cd /RADIUS-HA-cluster
 docker compose up -d --build
+```
+
+---
+
+### 6. Verify Network Attachment
+
+Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-application`, and any external client containers are attached to the `172.30.10.0/24` subnet:
+
+```bash
+docker network inspect radius-service-net
 ```
 
 ---
