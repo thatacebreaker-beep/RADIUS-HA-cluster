@@ -117,9 +117,8 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 
 ```text
 # 1. Create HTTP Monitors Matching radiusmon-application-1 & -2 (Port 8082, GET /)
-# Interval (10s) and Timeout (6s) align with COOLDOWN=9 and TIMEOUT=5 in .env
-add lb monitor radiusmon-application-1 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
-add lb monitor radiusmon-application-2 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
+add lb monitor radiusmon-application-1 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 30 -resptimeout 6
+add lb monitor radiusmon-application-2 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 30 -resptimeout 6
 
 # 2. Define Backend FreeRADIUS Stack Servers (Matching Container Names)
 add server RADIUS-EAP-IEEE8021X-1 192.168.10.11
