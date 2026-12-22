@@ -90,7 +90,7 @@ services:
 
   radiusmon-application-2:
     build:
-      context: ./radiusmon
+      context: ./radiusmon-python
       dockerfile: dockerfile
     container_name: radiusmon-application-2
     restart: unless-stopped
