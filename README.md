@@ -47,7 +47,7 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 ```
 
 ---
-## Prerequisites
+## General Prerequisites
 
 * **Two Docker Hosts** running Docker Engine & Docker Compose v2+ (e.g., `192.168.10.11` and `192.168.10.12`).
 * **Shared DNS Record:** Round-robin `A` record for `redis-cluster.internal` resolving to both `192.168.10.11` and `192.168.10.12`.
@@ -102,7 +102,7 @@ getent hosts redis-cluster.internal
 
 To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
 
-### Prerequisites
+### Load Balancer Prerequisites
 
 * **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
 * **NetScaler SNIP in `clients.conf`:** Add your NetScaler Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
