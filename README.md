@@ -182,7 +182,7 @@ Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additi
 
 ```text
 client radiusmon-application {
-	ipaddr		= 192.168.10.0/24
+	ipaddr		= 192.168.10.11/24
 	shortname	= radiusmon-application
 	secret		= <radius-client-shared-secret>
 }
@@ -253,7 +253,7 @@ Replace `<radius-client-shared-secret>` in `./raddb/clients.conf` and add additi
 
 ```text
 client radiusmon-application {
-	ipaddr		= 192.168.10.0/24
+	ipaddr		= 192.168.10.12/24
 	shortname	= radiusmon-application
 	secret		= <radius-client-shared-secret>
 }
