@@ -575,7 +575,7 @@ eap {
                         #  Lifetime of the cached entries, in hours. The sessions will be
                         #  deleted/invalidated after this time.
                         #
-                        lifetime = 12 # hours
+                        lifetime = 24 # hours
 
                         #  Internal "name" of the session cache. Used to
                         #  distinguish which TLS context sessions belong to.
