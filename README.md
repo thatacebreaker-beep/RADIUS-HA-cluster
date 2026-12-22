@@ -4,7 +4,7 @@ A hardened, two-node High-Availability (HA) Docker Compose deployment for **[tha
 
 ### Example Usage (Active / Passive Load Balancing)
 
-This stack is designed for an active/passive load-balancing topology where **Node 1** and **Node 2** remain online continuously and replicate EAP-TLS session tickets (`TLS-Session-Data`) across the mutual-TLS Redis Cluster. All network infrastructure—such as managed switches, Wi-Fi access points, and upstream RADIUS proxies—points exclusively to the load balancer Virtual IP (`192.168.10.100`). Under normal operation, all 802.1X authentication traffic routes to **Node 1**. If Node 1 fails its synthetic `radiusmon` HTTP health check, the load balancer automatically fails over to **Node 2**, allowing clients to seamlessly resume cached TLS sessions without re-authenticating from scratch.
+This stack is designed for an active/passive load-balancing topology where **Node 1** and **Node 2** remain online continuously and replicate EAP-TLS session tickets (`TLS-Session-Data`) across the mutual-TLS Redis Cluster. All network infrastructure—such as managed switches, Wi-Fi access points, and upstream RADIUS proxies—points exclusively to the load balancer Virtual IP (`192.168.10.100`). Under normal operation, all 802.1X authentication traffic routes to **Node 1**. If Node 1 fails its synthetic `radiusmon-python` HTTP health check, the load balancer automatically fails over to **Node 2**, allowing clients to seamlessly resume cached TLS sessions without re-authenticating from scratch.
 
 ## Load Balancer Configuration (Citrix NetScaler / ADC)
 
