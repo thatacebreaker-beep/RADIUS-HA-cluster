@@ -10,6 +10,9 @@ configs:
   mon_eapol_conf:
     file: ./radiusmon-python/eapol_conf
 
+volumes:
+  redis_data:
+
 services:
   radius-sslcache-redis-1:
     image: redis:7.4-alpine
@@ -26,9 +29,9 @@ services:
       REDIS_ANNOUNCE_IP: ${NODE_IP:-192.168.10.11}
       REDIS_PORT: ${REDIS_CLUSTER_PORT:-6379}
     tmpfs:
-      # - /data:uid=999,gid=999,size=64m
       - /tmp:noexec,nosuid,size=16m
     volumes:
+      - redis_data:/data
       - ./certs/ca_chain.pem:/tls/ca_chain.pem:ro
       - ./certs/server.pem:/tls/server.pem:ro
       - ./certs/server.key:/tls/server.key:ro
