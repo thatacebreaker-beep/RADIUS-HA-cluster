@@ -97,7 +97,8 @@ Confirm both IPs resolve on each host before starting the stack:
 ```bash
 getent hosts redis-cluster.internal
 ```
-## 4. Load Balancer Configuration (Citrix NetScaler / ADC)
+
+## Load Balancer Configuration & TLS Requirements (Citrix NetScaler / ADC)
 
 To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
 
@@ -108,7 +109,7 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 * **Configure RADIUS Clients node 1 (`./raddb/clients.conf`) FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
 * **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
 
-### 5. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
+### 1. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
 
 ```text
 # 1. Create HTTP Monitors Matching radiusmon-application-1 & -2 (Port 8082, GET /)
