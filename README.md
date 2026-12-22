@@ -1,6 +1,66 @@
 # RADIUS-HA-Cluster (Dual FreeRADIUS + TLS Redis Cluster + Synthetic Monitoring)
 
-A hardened, two-node High-Availability (HA) Docker Compose deployment for **[thatacebreaker-beep/RADIUS-EAP-IEEE8021X](https://github.com/thatacebreaker-beep/RADIUS-EAP-IEEE8021X)** network authentication. Each node runs a dedicated **[FreeRADIUS/freeradius-server](https://github.com/FreeRADIUS/freeradius-server)** server, a **TLS-enabled Redis Cluster** node for shared EAP-TLS session resumption tickets, and a **[thatacebreaker-beep/radiusmon-python](https://github.com/thatacebreaker-beep/radiusmon-python)** (`radiusmon-python`).
+A hardened, two-node High-Availability (HA) Docker Compose deployment for **[thatacebreaker-beep/RADIUS-EAP-IEEE8021X](https://github.com/thatacebreaker-beep/RADIUS-EAP-IEEE8021X)** network authentication. Each node runs a dedicated **[FreeRADIUS/freeradius-server](https://github.com/FreeRADIUS/freeradius-server)** server, a **TLS-enabled Redis Cluster** node for shared EAP-TLS session resumption tickets, with a buildin **[thatacebreaker-beep/radiusmon-python](https://github.com/thatacebreaker-beep/radiusmon-python)** (`HTTP health-check endpoint for RADIUS EAP-TLS authentication (synthetic Authentication check)`).
+
+For use in active/passive loadbalance constuction. Node 1 & node 2 always run and share the redis tls_cache. By default All authentication requests go to Active node 1 only. If node 1 service failes, load balancer HTTP monitor activates backend node 2 (seamles tranfering cached_tls sessions). Radius IEEE8021X points to Load balance IP. only load balances radius ip is set on managed switches, Upstream Radius-proxy, Wi-Fi access points)
+
+## Load Balancer Configuration (Citrix NetScaler / ADC)
+
+To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
+
+### Prerequisites
+
+* **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
+* **NetScaler SNIP in `clients.conf`:** Add your NetScaler Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
+* **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
+
+### NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
+
+```text
+# 1. Create HTTP Monitors Matching radiusmon-application (Port 8082, GET /)
+# Interval (10s) and Timeout (6s) align with COOLDOWN=9 and TIMEOUT=5 in .env
+add lb monitor radiusmon-node1 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
+add lb monitor radiusmon-node2 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
+
+# 2. Define Backend FreeRADIUS Stack Servers
+add server SRV_RAD_NODE1 192.168.10.11
+add server SRV_RAD_NODE2 192.168.10.12
+
+# 3. Create Node 1 (Primary) Services and Bind Monitor
+add service SVC_RAD_NODE1_1812 SRV_RAD_NODE1 RADIUS 1812
+bind service SVC_RAD_NODE1_1812 -monitorName radiusmon-node1
+
+add service SVC_RAD_NODE1_1813 SRV_RAD_NODE1 RADIUS 1813
+bind service SVC_RAD_NODE1_1813 -monitorName radiusmon-node1
+
+# 4. Create Node 2 (Secondary/Backup) Services and Bind Monitor
+add service SVC_RAD_NODE2_1812 SRV_RAD_NODE2 RADIUS 1812
+bind service SVC_RAD_NODE2_1812 -monitorName radiusmon-node2
+
+add service SVC_RAD_NODE2_1813 SRV_RAD_NODE2 RADIUS 1813
+bind service SVC_RAD_NODE2_1813 -monitorName radiusmon-node2
+
+# 5. Create Active & Backup Virtual Servers (Auth 1812) with Auto Switch-Back & EAP Stickiness
+add lb vserver VS_RAD_NODE2_1812 RADIUS 0.0.0.0 0
+bind lb vserver VS_RAD_NODE2_1812 SVC_RAD_NODE2_1812
+
+add lb vserver VS_RAD_NODE1_1812 RADIUS 192.168.10.100 1812
+bind lb vserver VS_RAD_NODE1_1812 SVC_RAD_NODE1_1812
+set lb vserver VS_RAD_NODE1_1812 -backupVServer VS_RAD_NODE2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+
+# 6. Create Active & Backup Virtual Servers (Acct 1813) with Auto Switch-Back
+add lb vserver VS_RAD_NODE2_1813 RADIUS 0.0.0.0 0
+bind lb vserver VS_RAD_NODE2_1813 SVC_RAD_NODE2_1813
+
+add lb vserver VS_RAD_NODE1_1813 RADIUS 192.168.10.100 1813
+bind lb vserver VS_RAD_NODE1_1813 SVC_RAD_NODE1_1813
+set lb vserver VS_RAD_NODE1_1813 -backupVServer VS_RAD_NODE2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+
+# 7. Save Running Config
+save ns config
+```
+
+
 
 ---
 
