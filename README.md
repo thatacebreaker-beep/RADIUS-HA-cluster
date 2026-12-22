@@ -37,7 +37,7 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 │   │   └── eap                  # EAP-TLS config with external session cache
 │   └── sites-enabled/
 │       └── default              # Virtual server calling cache_tls on session load/store
-├── radiusmon-python/                   # Synthetic monitoring application files
+├── radiusmon-python/            # Synthetic monitoring application files
 │   ├── dockerfile
 │   └── eapol_conf
 ├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
