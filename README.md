@@ -19,44 +19,44 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 ### NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
 
 ```text
-# 1. Create HTTP Monitors Matching radiusmon-application (Port 8082, GET /)
+# 1. Create HTTP Monitors Matching radiusmon-application-1 & -2 (Port 8082, GET /)
 # Interval (10s) and Timeout (6s) align with COOLDOWN=9 and TIMEOUT=5 in .env
-add lb monitor radiusmon-node1 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
-add lb monitor radiusmon-node2 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
+add lb monitor radiusmon-application-1 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
+add lb monitor radiusmon-application-2 HTTP -respCode 200 -httpRequest "GET /" -destPort 8082 -interval 10 -resptimeout 6
 
-# 2. Define Backend FreeRADIUS Stack Servers
-add server SRV_RAD_NODE1 192.168.10.11
-add server SRV_RAD_NODE2 192.168.10.12
+# 2. Define Backend FreeRADIUS Stack Servers (Matching Container Names)
+add server RADIUS-EAP-IEEE8021X-1 192.168.10.11
+add server RADIUS-EAP-IEEE8021X-2 192.168.10.12
 
 # 3. Create Node 1 (Primary) Services and Bind Monitor
-add service SVC_RAD_NODE1_1812 SRV_RAD_NODE1 RADIUS 1812
-bind service SVC_RAD_NODE1_1812 -monitorName radiusmon-node1
+add service SVC_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812
+bind service SVC_RADIUS-EAP-IEEE8021X-1_1812 -monitorName radiusmon-application-1
 
-add service SVC_RAD_NODE1_1813 SRV_RAD_NODE1 RADIUS 1813
-bind service SVC_RAD_NODE1_1813 -monitorName radiusmon-node1
+add service SVC_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813
+bind service SVC_RADIUS-EAP-IEEE8021X-1_1813 -monitorName radiusmon-application-1
 
 # 4. Create Node 2 (Secondary/Backup) Services and Bind Monitor
-add service SVC_RAD_NODE2_1812 SRV_RAD_NODE2 RADIUS 1812
-bind service SVC_RAD_NODE2_1812 -monitorName radiusmon-node2
+add service SVC_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812
+bind service SVC_RADIUS-EAP-IEEE8021X-2_1812 -monitorName radiusmon-application-2
 
-add service SVC_RAD_NODE2_1813 SRV_RAD_NODE2 RADIUS 1813
-bind service SVC_RAD_NODE2_1813 -monitorName radiusmon-node2
+add service SVC_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813
+bind service SVC_RADIUS-EAP-IEEE8021X-2_1813 -monitorName radiusmon-application-2
 
 # 5. Create Active & Backup Virtual Servers (Auth 1812) with Auto Switch-Back & EAP Stickiness
-add lb vserver VS_RAD_NODE2_1812 RADIUS 0.0.0.0 0
-bind lb vserver VS_RAD_NODE2_1812 SVC_RAD_NODE2_1812
+add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 RADIUS 0.0.0.0 0
+bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 SVC_RADIUS-EAP-IEEE8021X-2_1812
 
-add lb vserver VS_RAD_NODE1_1812 RADIUS 192.168.10.100 1812
-bind lb vserver VS_RAD_NODE1_1812 SVC_RAD_NODE1_1812
-set lb vserver VS_RAD_NODE1_1812 -backupVServer VS_RAD_NODE2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 RADIUS 192.168.10.100 1812
+bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 SVC_RADIUS-EAP-IEEE8021X-1_1812
+set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
 # 6. Create Active & Backup Virtual Servers (Acct 1813) with Auto Switch-Back
-add lb vserver VS_RAD_NODE2_1813 RADIUS 0.0.0.0 0
-bind lb vserver VS_RAD_NODE2_1813 SVC_RAD_NODE2_1813
+add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 RADIUS 0.0.0.0 0
+bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 SVC_RADIUS-EAP-IEEE8021X-2_1813
 
-add lb vserver VS_RAD_NODE1_1813 RADIUS 192.168.10.100 1813
-bind lb vserver VS_RAD_NODE1_1813 SVC_RAD_NODE1_1813
-set lb vserver VS_RAD_NODE1_1813 -backupVServer VS_RAD_NODE2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 RADIUS 192.168.10.100 1813
+bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 SVC_RADIUS-EAP-IEEE8021X-1_1813
+set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
 # 7. Save Running Config
 save ns config
