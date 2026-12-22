@@ -76,6 +76,24 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 
 * **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
 * **NetScaler SNIP in `clients.conf`:** Add your NetScaler Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
+* **Configure RADIUS Clients node 1 (`./raddb/clients.conf`) FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
+
+Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
+
+```text
+client radiusmon-application {
+	ipaddr		= 192.168.10.0/24
+	shortname	= radiusmon-application
+	secret		= <stack-radiusmon-python-secret>
+}
+
+# Example: Additional switch or Wi-Fi access point
+client switch-core-01 {
+	ipaddr		= 192.168.10.2
+	shortname	= switch-core-01
+	secret		= <another-shared-secret>
+}
+```
 * **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
 
 ### NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
@@ -207,26 +225,6 @@ docker compose build
 *(Note: Ensure the generated `radius_secret` is added to `./raddb/clients.conf` on both nodes before starting.)*
 
 ---
-
-### Step 2. Configure RADIUS Clients node 1 (`./raddb/clients.conf`)
-FreeRADIUS rejects requests from unknown IP addresses by default. Every Network Access Server (NAS)—such as a managed switch, Upstream Radius-proxy, Wi-Fi access point, or monitoring client—must be registered in `./raddb/clients.conf`.
-
-Replace `<stack-radiusmon-python-secret>` in `./raddb/clients.conf` and add additional `client` blocks as needed (clients.conf on node 1 & node 2 need to match for all clients!):
-
-```text
-client radiusmon-application {
-	ipaddr		= 192.168.10.0/24
-	shortname	= radiusmon-application
-	secret		= <stack-radiusmon-python-secret>
-}
-
-# Example: Additional switch or Wi-Fi access point
-client switch-core-01 {
-	ipaddr		= 192.168.10.2
-	shortname	= switch-core-01
-	secret		= <another-shared-secret>
-}
-```
 
 * **`ipaddr`:** Single IPv4/IPv6 address or CIDR subnet of the authenticator sending RADIUS packets.
 * **`shortname`:** Label used in FreeRADIUS logs to identify the client.
