@@ -18,7 +18,7 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
-## External Client Network (`radius-service-net`)
+## Internal stack used Client monitoring Network (`radius-service-net`)
 
 Each node creates an isolated custom Docker bridge network named **`radius-service-net`** (`172.30.10.0/24`) attached to `RADIUS-EAP-IEEE8021X` and `radiusmon-application`. This allows internal synthetic health checks and separate Docker Compose stacks on the same host to send RADIUS requests directly over the internal bridge without traversing the host LAN interface.
 
