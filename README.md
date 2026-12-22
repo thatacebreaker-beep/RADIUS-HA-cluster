@@ -58,7 +58,7 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 * **PKI Certificates (Unique per node):**
   * `ca_chain.pem`: Full Certificate Authority chain.
   * `server.pem` & `server.key`: Server certificate & private key (must include `DNS:radius-eap-cluster-vip.internal, DNS:redis-cluster.internal`, node IP SANs, and both `serverAuth` + `clientAuth` EKUs).
-  * `client.pem` & `client.key`: Client certificate & private key for `radiusmon-application`. (can be duplicated from node 1)
+  * `client.pem` & `client.key`: Client certificate & private key for `radiusmon-application`. (can be duplicated from node 1 to node 2)
 
 ---
 
