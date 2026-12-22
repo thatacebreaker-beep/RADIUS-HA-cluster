@@ -90,6 +90,42 @@ save ns config
   * `client.pem` & `client.key`: Client certificate & private key for `radiusmon-application`.
 
 ---
+## Redis Cluster DNS & TLS Requirements
+
+Unlike FreeRADIUS (which sits behind the Citrix NetScaler VIP), **the Redis Cluster must NOT be placed behind a load balancer**. Redis Cluster uses a client-side smart-routing protocol (`use_cluster_map = yes`) where FreeRADIUS discovers the cluster topology (`CLUSTER SLOTS`) on startup and connects directly to each node's announced IP (`--cluster-announce-ip`) to read and write session keys.
+
+### 1. Round-Robin DNS Record (`redis-cluster.internal`)
+
+Configure two `A` records under the shared hostname `redis-cluster.internal` in your internal DNS server (or `/etc/hosts` on both Docker hosts) pointing to both node IPs:
+
+```text
+redis-cluster.internal.   IN  A   192.168.10.11
+redis-cluster.internal.   IN  A   192.168.10.12
+```
+
+* **Bootstrap Seed Resilience:** FreeRADIUS uses `redis-cluster.internal` as a seed endpoint when initializing its connection pool. Listing both IPs ensures FreeRADIUS can still discover the cluster map if either node is offline during a container restart.
+* **Direct Slot Routing:** Once connected, FreeRADIUS routes keys directly to `192.168.10.11:6379` or `192.168.10.12:6379` based on Redis hash-slot ownership. Putting a VIP or proxy in front of Redis breaks `MOVED` redirections and causes TLS verification failures.
+
+### 2. Certificate SAN & EKU Requirements (`server.pem`)
+
+Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the bootstrap hostname and the direct node IPs, `certs/server.pem` on **both** nodes must include:
+
+* **Subject Alternative Names (SANs):**
+  * `DNS:redis-cluster.internal`
+  * `IP:192.168.10.11`
+  * `IP:192.168.10.12`
+* **Extended Key Usage (EKU):**
+  * `TLS Web Server Authentication` (`serverAuth`)
+  * `TLS Web Client Authentication` (`clientAuth`)
+
+### 3. Verify DNS Resolution
+
+Confirm both IPs resolve on each host before starting the stack:
+
+```bash
+getent hosts redis-cluster.internal
+```
+
 
 ## Repository Structure
 
