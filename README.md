@@ -162,14 +162,14 @@ getent hosts redis-cluster.internal
 
 ---
 
-## Load Balancer Configuration & TLS Requirements (Citrix NetScaler / ADC)
+## Eaxample Load Balancer Configuration & TLS Requirements (Citrix NetScaler / ADC)
 
 To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
 
-### Load Balancer Prerequisites
+### General Load Balancer Prerequisites
 
 * **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
-* **NetScaler SNIP in `clients.conf`:** Add your NetScaler Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
+* **Loadbalancer SNIP in `clients.conf`:** Add your Loadbalancer Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests.
 * **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
 
 ### 1. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back)
