@@ -448,7 +448,6 @@ Configure the cluster endpoints in your `.env` file (defaults shown below):
 
 The `redis-cluster-init` container mirrors the hardening profile of the Redis nodes:
 * **Non-root execution:** Runs as UID/GID `999:999` (`redis`).
-* **Immutable filesystem:** Uses `read_only: true` with a restricted `noexec,nosuid` `/tmp` `tmpfs` mount.
 * **Privilege restrictions:** Drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true`.
 * **Least-privilege secrets & certs:** Mounts only the required TLS certificates (`ca_chain.pem`, `server.pem`, `server.key`) as read-only and restricts `/run/secrets/redis_secret` to mode `0400`.
 
