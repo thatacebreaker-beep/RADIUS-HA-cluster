@@ -259,6 +259,36 @@ flowchart TD
     FR_START --> MON_START["9. radiusmon-application Starts<br/>(Begins Synthetic eapol_test Probes :8082)"]
 ```
 
+### 4. Upstream RADIUS Proxy Flow & Cross-Node Session Resumption
+
+```mermaid
+flowchart TB
+    PROXY["Upstream RADIUS Proxy<br/>(Single Source IP)"]
+
+    subgraph NS["Citrix ADC (NetScaler)"]
+        DMZ_VIP["DMZ VIP (10.20.30.100:1812)<br/>• USIP Enabled (-usip YES)<br/>• Persistence: CALLING_STATION_ID (2m)<br/>• Auto Switch-Back Enabled"]
+    end
+
+    subgraph N1["Primary Host (192.168.10.11)"]
+        FR1["FreeRADIUS Node 1<br/>(Active EAP-TLS Handshake)"]
+        RD1["Redis Cluster Node 1<br/>(mTLS :6379)"]
+    end
+
+    subgraph N2["Backup Host (192.168.10.12)"]
+        FR2["FreeRADIUS Node 2<br/>(Standby / Failover Target)"]
+        RD2["Redis Cluster Node 2<br/>(mTLS :6379)"]
+    end
+
+    PROXY -->|"1. EAP-TLS Access-Request<br/>(Single Proxy IP + Client MAC)"| DMZ_VIP
+
+    DMZ_VIP -->|"2. Primary Route<br/>(Preserves Proxy Source IP)"| FR1
+    DMZ_VIP -. "4. Failover / In-Flight Handshake<br/>(Pinned via Calling-Station-Id)" .-> FR2
+
+    FR1 -->|"3a. Store TLS-Session-Data"| RD1
+    RD1 <==>|"3b. mTLS Cluster Sync (:16379)"| RD2
+    RD2 -. "5. Resume Cached TLS Session<br/>(No Full Re-Auth Needed)" .-> FR2
+```
+
 ---
 
 # General Prerequisites
