@@ -192,7 +192,7 @@ When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards *
 Because `-usip YES` is enabled on the NetScaler backend services, packets arrive at FreeRADIUS with the original source IP of the upstream RADIUS proxy (or NAS) intact:
 
 - **Return Traffic Routing:** Both Docker hosts (`192.168.10.11` and `192.168.10.12`) **must** route return traffic for the upstream proxy back through the NetScaler SNIP (via default gateway, static route, or NetScaler MAC-Based Forwarding). If return packets bypass the NetScaler, the upstream proxy will drop them because the source IP will be `.11`/`.12` instead of the VIP (`192.168.10.100`).
-- **FreeRADIUS `clients.conf`:** Add the real IP address of the upstream RADIUS proxy (and any direct switches/APs) to `./raddb/clients.conf` on **both** Node 1 and Node 2, as FreeRADIUS sees the original client IP rather than the NetScaler SNIP.
+- **FreeRADIUS `clients.conf`:** Add the real IP address of the upstream RADIUS proxy (client radius-upstream-proxy) to `./raddb/clients.conf` on **both** Node 1 and Node 2, as FreeRADIUS sees the original client IP rather than the NetScaler SNIP.
 
 ---
 
