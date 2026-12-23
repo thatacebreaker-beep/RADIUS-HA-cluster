@@ -173,51 +173,44 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ```mermaid
 flowchart TB
-    subgraph Clients["RADIUS Clients & External Monitoring"]
-        INT_NAS["Internal Switches / APs / Proxy"]
-        DMZ_NAS["DMZ Access Points / NAS"]
-        EXT_MON["External Monitoring / Dashboard<br/>(radiusmon-python UI)"]
+    subgraph NS["Load Balancer (Citrix ADC)"]
+        VIP_IN["Internal VIP<br/>192.168.10.100 (SNIP)"]
+        VIP_DMZ["DMZ VIP<br/>10.20.30.100 (USIP)"]
+        PROBE["LB HTTP Monitors<br/>GET / :8082"]
     end
 
-    subgraph NS["Citrix ADC (NetScaler)"]
-        INT_VIP["Internal VIP<br/>192.168.10.100:1812-1813<br/>SNIP Mode (-usip NO)"]
-        DMZ_VIP["DMZ VIP<br/>10.20.30.100:1812-1813<br/>USIP Mode (-usip YES)"]
-        LB_MON["LB HTTP Health Monitors<br/>GET / :8082"]
+    subgraph N1["Primary Host (192.168.10.11)"]
+        AUTH1["FreeRADIUS<br/>1812/1813 UDP"]
+        CACHE1["Redis Node 1<br/>6379/16379 TCP"]
+        subgraph MON1["Internal Monitoring Bridge (172.30.10.0/24)"]
+            APP1["Monitor App 1<br/>8082 TCP"]
+        end
+        APP1 -. "eapol_test" .-> AUTH1
+        AUTH1 <-->|"mTLS Cache"| CACHE1
     end
 
-    subgraph N1["Node 1 (Primary - 192.168.10.11)"]
-        FR1["FreeRADIUS<br/>1812/udp, 1813/udp"]
-        RM1["radiusmon-application-1<br/>8082/tcp"]
-        RD1["Redis Cluster Node 1<br/>6379/tcp, 16379/tcp"]
-        RM1 -. "eapol_test<br/>172.30.10.0/24" .-> FR1
-        FR1 <-->|"mTLS Session Cache"| RD1
+    subgraph N2["Backup Host (192.168.10.12)"]
+        AUTH2["FreeRADIUS<br/>1812/1813 UDP"]
+        CACHE2["Redis Node 2<br/>6379/16379 TCP"]
+        subgraph MON2["Internal Monitoring Bridge (172.30.10.0/24)"]
+            APP2["Monitor App 2<br/>8082 TCP"]
+        end
+        APP2 -. "eapol_test" .-> AUTH2
+        AUTH2 <-->|"mTLS Cache"| CACHE2
     end
 
-    subgraph N2["Node 2 (Backup - 192.168.10.12)"]
-        FR2["FreeRADIUS<br/>1812/udp, 1813/udp"]
-        RM2["radiusmon-application-2<br/>8082/tcp"]
-        RD2["Redis Cluster Node 2<br/>6379/tcp, 16379/tcp"]
-        RM2 -. "eapol_test<br/>172.30.10.0/24" .-> FR2
-        FR2 <-->|"mTLS Session Cache"| RD2
-    end
+    VIP_IN -->|"Primary"| AUTH1
+    VIP_IN -. "Failover" .-> AUTH2
 
-    INT_NAS --> INT_VIP
-    DMZ_NAS --> DMZ_VIP
+    VIP_DMZ -->|"Primary"| AUTH1
+    VIP_DMZ -. "Failover" .-> AUTH2
 
-    INT_VIP -->|"Primary (SNIP)"| FR1
-    INT_VIP -. "Failover" .-> FR2
+    PROBE -->|"HTTP 200"| APP1
+    PROBE -->|"HTTP 200"| APP2
 
-    DMZ_VIP -->|"Primary (Client IP)"| FR1
-    DMZ_VIP -. "Failover" .-> FR2
-
-    LB_MON -->|"HTTP 200 Check"| RM1
-    LB_MON -->|"HTTP 200 Check"| RM2
-
-    EXT_MON -->|"Status / Metrics :8082"| RM1
-    EXT_MON -->|"Status / Metrics :8082"| RM2
-
-    RD1 <==>|"mTLS Cluster Sync"| RD2
+    CACHE1 <==>|"mTLS Sync"| CACHE2
 ```
+
 
 ---
 
