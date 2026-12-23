@@ -53,6 +53,46 @@ services:
       RADIUS_PORT: "1812"
 ```
 
+## Automated Redis Cluster Initialization
+
+To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot `redis-cluster-init` container.
+
+### How It Works
+
+1. **Wait for Nodes:** Polls both cluster nodes over mTLS (`ping`) until both endpoints respond.
+2. **Idempotent Cluster Creation:** Checks `cluster info` for `cluster_state:ok`. If the cluster is not yet initialized, it creates a 2-node primary cluster (`--cluster-replicas 0`). On subsequent stack restarts, it skips creation.
+3. **Health Verification:** Re-checks `cluster_state:ok` and exits with code `0` only when the cluster is healthy.
+4. **Ordered Startup:** FreeRADIUS (`radius-eap-ieee8021x`) uses `depends_on` with `condition: service_completed_successfully` on `redis-cluster-init`, preventing `rlm_redis` connection errors at boot.
+
+### Environment Variables
+
+Configure the cluster endpoints in your `.env` file (defaults shown below):
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `NODE_1_IP` | `192.168.10.11` | Host IP of Redis Node 1 |
+| `NODE_2_IP` | `192.168.10.12` | Host IP of Redis Node 2 |
+| `REDIS_CLUSTER_PORT` | `6379` | TLS port used for Redis client and cluster traffic |
+
+### Security Hardening
+
+The `redis-cluster-init` container mirrors the hardening profile of the Redis nodes:
+* **Non-root execution:** Runs as UID/GID `999:999` (`redis`).
+* **Privilege restrictions:** Drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true`.
+* **Least-privilege secrets & certs:** Mounts only the required TLS certificates (`ca_chain.pem`, `server.pem`, `server.key`) as read-only and restricts `/run/secrets/redis_secret` to mode `0400`.
+
+---
+
+### Native Redis Healthcheck & Startup Ordering
+
+Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `healthcheck` that verifies mTLS readiness by running `redis-cli --tls ... ping` every 10 seconds until it receives a `PONG` response.
+
+* **Ordered Initialization:** `redis-cluster-init` uses `depends_on` with `condition: service_healthy` so it waits until the local Redis TLS listener is actively responding before polling the peer node and running `--cluster create`.
+* **Full Startup Chain:**
+  1. `radius-sslcache-redis` starts and passes its mTLS `healthcheck` (`healthy`).
+  2. `redis-cluster-init` polls both nodes, verifies or creates the cluster, and exits (`service_completed_successfully`).
+  3. `radius-eap-ieee8021x` starts FreeRADIUS once the cluster is confirmed healthy.
+  4. `radiusmon-application` begins synthetic `eapol_test` health checks against FreeRADIUS.
 ---
 
 ## Repository Structure
@@ -521,49 +561,6 @@ Run this on either host to confirm `RADIUS-EAP-IEEE8021X`, `radiusmon-applicatio
 ```bash
 docker network inspect radius-service-net
 ```
-
----
-
-## Automated Redis Cluster Initialization
-
-To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot `redis-cluster-init` container.
-
-### How It Works
-
-1. **Wait for Nodes:** Polls both cluster nodes over mTLS (`ping`) until both endpoints respond.
-2. **Idempotent Cluster Creation:** Checks `cluster info` for `cluster_state:ok`. If the cluster is not yet initialized, it creates a 2-node primary cluster (`--cluster-replicas 0`). On subsequent stack restarts, it skips creation.
-3. **Health Verification:** Re-checks `cluster_state:ok` and exits with code `0` only when the cluster is healthy.
-4. **Ordered Startup:** FreeRADIUS (`radius-eap-ieee8021x`) uses `depends_on` with `condition: service_completed_successfully` on `redis-cluster-init`, preventing `rlm_redis` connection errors at boot.
-
-### Environment Variables
-
-Configure the cluster endpoints in your `.env` file (defaults shown below):
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `NODE_1_IP` | `192.168.10.11` | Host IP of Redis Node 1 |
-| `NODE_2_IP` | `192.168.10.12` | Host IP of Redis Node 2 |
-| `REDIS_CLUSTER_PORT` | `6379` | TLS port used for Redis client and cluster traffic |
-
-### Security Hardening
-
-The `redis-cluster-init` container mirrors the hardening profile of the Redis nodes:
-* **Non-root execution:** Runs as UID/GID `999:999` (`redis`).
-* **Privilege restrictions:** Drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true`.
-* **Least-privilege secrets & certs:** Mounts only the required TLS certificates (`ca_chain.pem`, `server.pem`, `server.key`) as read-only and restricts `/run/secrets/redis_secret` to mode `0400`.
-
----
-
-### Native Redis Healthcheck & Startup Ordering
-
-Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `healthcheck` that verifies mTLS readiness by running `redis-cli --tls ... ping` every 10 seconds until it receives a `PONG` response.
-
-* **Ordered Initialization:** `redis-cluster-init` uses `depends_on` with `condition: service_healthy` so it waits until the local Redis TLS listener is actively responding before polling the peer node and running `--cluster create`.
-* **Full Startup Chain:**
-  1. `radius-sslcache-redis` starts and passes its mTLS `healthcheck` (`healthy`).
-  2. `redis-cluster-init` polls both nodes, verifies or creates the cluster, and exits (`service_completed_successfully`).
-  3. `radius-eap-ieee8021x` starts FreeRADIUS once the cluster is confirmed healthy.
-  4. `radiusmon-application` begins synthetic `eapol_test` health checks against FreeRADIUS.
 
 ---
 
