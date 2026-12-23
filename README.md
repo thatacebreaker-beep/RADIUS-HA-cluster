@@ -266,7 +266,7 @@ printf '%s\n' \
   'DNS_SERVER_1=192.168.10.1' \
   'DNS_SERVER_2=192.168.10.2' \
   'DNS_SEARCH_DOMAIN=internal' \  
-  'MON_REFRESH=10' > .env && chmod 600 .env
+  'MON_REFRESH=10' > .env && chmod 644 .env
 
 # Build container images
 docker compose build
@@ -337,7 +337,7 @@ printf '%s\n' \
   'DNS_SERVER_1=192.168.10.1' \
   'DNS_SERVER_2=192.168.10.2' \
   'DNS_SEARCH_DOMAIN=internal' \  
-  'MON_REFRESH=10' > .env && chmod 600 .env
+  'MON_REFRESH=10' > .env && chmod 644 .env
 
 # Build container images
 docker compose build
