@@ -40,11 +40,11 @@ This stack is designed for an active/passive load-balancing topology where Node 
 
 ## Architecture Overview
 
-| Service           | Node 1 (`192.168.10.11`)  | Node 2 (`192.168.10.12`)  | Purpose                                                                       |
-|-------------------|---------------------------|---------------------------|-------------------------------------------------------------------------------|
-| **FreeRADIUS**    | `RADIUS-EAP-IEEE8021X-1`  | `RADIUS-EAP-IEEE8021X-2`  | Certificate-only 802.1X authentication (`1812/udp`, `1813/udp`)               |
-| **Redis Cluster** | `radius-sslcache-redis-1` | `radius-sslcache-redis-2` | Mutual-TLS Redis Cluster (`6379/tcp`, `16379/tcp`) sharing `TLS-Session-Data` |
-| **Monitoring**    | `radiusmon-application-1` | `radiusmon-application-2` | Synthetic `eapol_test` health checks used for LB service control(`8082/tcp`)  |                   |
+| Service           | Node 1 (`192.168.10.11`)  | Node 2 (`192.168.10.12`)  | Purpose                                                                       |  |
+|-------------------|---------------------------|---------------------------|-------------------------------------------------------------------------------|--|
+| **FreeRADIUS**    | `RADIUS-EAP-IEEE8021X-1`  | `RADIUS-EAP-IEEE8021X-2`  | Certificate-only 802.1X authentication (`1812/udp`, `1813/udp`)               |  |
+| **Redis Cluster** | `radius-sslcache-redis-1` | `radius-sslcache-redis-2` | Mutual-TLS Redis Cluster (`6379/tcp`, `16379/tcp`) sharing `TLS-Session-Data` |  |
+| **Monitoring**    | `radiusmon-application-1` | `radiusmon-application-2` | Synthetic `eapol_test` health checks used for LB service control(`8082/tcp`)  |  |
 
 ---
 
@@ -83,9 +83,52 @@ services:
       RADIUS_PORT: "1812"
 ```
 
-### 3. Automated Redis Cluster Initialization (docker compose)
+### 3. Automated Stack & Redis Cluster Initialization (docker compose)
 
 To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a one-shot redis-cluster-init container.
+
+#### Stack Healthcheck & Startup Ordering (docker compose)
+
+Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
+
+#### Ordered Initialization
+
+1. redis-cluster-init uses depends_on with condition: service_healthy
+2. it waits until the local Redis TLS listener is actively responding
+3. Then starts polling the peer node and running --cluster create.
+
+#### Full Startup Chain:
+
+1. radius-sslcache-redis starts and passes its mTLS healthcheck (healthy).
+2. redis-cluster-init polls both nodes, verifies or creates the cluster, and exits (service_completed_successfully).
+3. radius-eap-ieee8021x starts FreeRADIUS once the cluster is confirmed healthy.
+4. radiusmon-application begins synthetic eapol_test health checks against FreeRADIUS.
+
+#### Stack & Redis Cluster Initialization Order
+
+```mermaid
+flowchart TD
+    START(["docker compose up -d"]) --> RD_START["1. radius-sslcache-redis Starts<br/>(mTLS Listener on :6379 / :16379)"]
+    
+    RD_START --> RD_HC{"2. Docker Healthcheck<br/>redis-cli --tls PING == PONG?"}
+    RD_HC -- "Retry (10s)" --> RD_HC
+    RD_HC -- "service_healthy" --> INIT_START["3. redis-cluster-init Starts<br/>(One-Shot Bootstrap Container)"]
+
+    INIT_START --> POLL{"4. Poll Peer & Local Nodes<br/>Both Respond to mTLS PING?"}
+    POLL -- "Sleep 2s" --> POLL
+    POLL -- "Both Online" --> CHECK{"5. Check Cluster State<br/>cluster_state:ok?"}
+
+    CHECK -- "No (First Boot)" --> CREATE["6a. Run --cluster create<br/>(--cluster-replicas 0)"]
+    CREATE --> VERIFY["Verify cluster_state:ok"]
+    CHECK -- "Yes (Restart)" --> VERIFY
+
+    VERIFY --> INIT_EXIT(["7. redis-cluster-init Exits (Code 0)<br/>service_completed_successfully"])
+
+    INIT_EXIT --> FR_START["8. RADIUS-EAP-IEEE8021X Starts<br/>(Connects to Redis Cluster Map)"]
+    FR_START --> MON_START["9. radiusmon-application Starts<br/>(Begins Synthetic eapol_test Probes :8082)"]
+```
+
+#### Automated Stack & Redis Cluster Initialization code
 
 ```yaml
 services:
@@ -142,21 +185,6 @@ services:
 
 ---
 
-#### Stack Healthcheck & Startup Ordering (docker compose)
-
-Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
-
-#### Ordered Initialization
-  1. redis-cluster-init uses depends_on with condition: service_healthy
-  2. it waits until the local Redis TLS listener is actively responding
-  3. Then starts polling the peer node and running --cluster create.
-
-#### Full Startup Chain:
-  1. radius-sslcache-redis starts and passes its mTLS healthcheck (healthy).
-  2. redis-cluster-init polls both nodes, verifies or creates the cluster, and exits (service_completed_successfully).
-  3. radius-eap-ieee8021x starts FreeRADIUS once the cluster is confirmed healthy.
-  4. radiusmon-application begins synthetic eapol_test health checks against FreeRADIUS.
-
 #### Environment Variables
 
 Configure the cluster endpoints in your .env file (defaults shown below):
@@ -169,164 +197,7 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ---
 
-## Architecture Diagrams
-
-### 1. RADIUS Load Balancing & Synthetic Monitoring
-
-```mermaid
-flowchart TB
-    subgraph NS["Load Balancer (Citrix ADC)"]
-        VIP_IN["Internal VIP<br/>192.168.10.100 (SNIP)"]
-        VIP_DMZ["DMZ VIP<br/>10.20.30.100 (USIP)"]
-        PROBE["LB HTTP Monitors<br/>GET / :8082"]
-    end
-
-    subgraph N1["Primary Host (192.168.10.11)"]
-        AUTH1["FreeRADIUS<br/>1812/1813 UDP"]
-        subgraph MON1["Internal Monitoring Bridge (172.30.10.0/24)"]
-            APP1["Monitor App 1<br/>8082 TCP"]
-        end
-        APP1 -. "eapol_test" .-> AUTH1
-    end
-
-    subgraph N2["Backup Host (192.168.10.12)"]
-        AUTH2["FreeRADIUS<br/>1812/1813 UDP"]
-        subgraph MON2["Internal Monitoring Bridge (172.30.10.0/24)"]
-            APP2["Monitor App 2<br/>8082 TCP"]
-        end
-        APP2 -. "eapol_test" .-> AUTH2
-    end
-
-    VIP_IN -->|"Primary"| AUTH1
-    VIP_IN -. "Failover" .-> AUTH2
-
-    VIP_DMZ -->|"Primary"| AUTH1
-    VIP_DMZ -. "Failover" .-> AUTH2
-
-    PROBE -->|"HTTP 200"| APP1
-    PROBE -->|"HTTP 200"| APP2
-```
-
-### 2. Mutual-TLS Redis Cluster (EAP-TLS Session Resumption)
-
-```mermaid
-flowchart LR
-    subgraph N1["Host 1 (192.168.10.11)"]
-        FR1["FreeRADIUS-1<br/>(rlm_redis)"]
-        INIT1["redis-cluster-init<br/>(One-Shot Bootstrap)"]
-        RD1["Redis Node 1<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
-    end
-
-    subgraph N2["Host 2 (192.168.10.12)"]
-        FR2["FreeRADIUS-2<br/>(rlm_redis)"]
-        INIT2["redis-cluster-init<br/>(One-Shot Bootstrap)"]
-        RD2["Redis Node 2<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
-    end
-
-    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
-    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
-
-    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
-    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
-
-    RD1 <==>|"Cluster Bus & Sync<br/>(mTLS :16379)"| RD2
-
-    INIT1 -. "CLUSTER CREATE / CHECK" .-> RD1
-    INIT2 -. "CLUSTER CREATE / CHECK" .-> RD2
-```
-
-### 3. Stack & Redis Cluster Initialization Order
-
-```mermaid
-flowchart TD
-    START(["docker compose up -d"]) --> RD_START["1. radius-sslcache-redis Starts<br/>(mTLS Listener on :6379 / :16379)"]
-    
-    RD_START --> RD_HC{"2. Docker Healthcheck<br/>redis-cli --tls PING == PONG?"}
-    RD_HC -- "Retry (10s)" --> RD_HC
-    RD_HC -- "service_healthy" --> INIT_START["3. redis-cluster-init Starts<br/>(One-Shot Bootstrap Container)"]
-
-    INIT_START --> POLL{"4. Poll Peer & Local Nodes<br/>Both Respond to mTLS PING?"}
-    POLL -- "Sleep 2s" --> POLL
-    POLL -- "Both Online" --> CHECK{"5. Check Cluster State<br/>cluster_state:ok?"}
-
-    CHECK -- "No (First Boot)" --> CREATE["6a. Run --cluster create<br/>(--cluster-replicas 0)"]
-    CREATE --> VERIFY["Verify cluster_state:ok"]
-    CHECK -- "Yes (Restart)" --> VERIFY
-
-    VERIFY --> INIT_EXIT(["7. redis-cluster-init Exits (Code 0)<br/>service_completed_successfully"])
-
-    INIT_EXIT --> FR_START["8. RADIUS-EAP-IEEE8021X Starts<br/>(Connects to Redis Cluster Map)"]
-    FR_START --> MON_START["9. radiusmon-application Starts<br/>(Begins Synthetic eapol_test Probes :8082)"]
-```
-
-### 4. Upstream RADIUS Proxy Flow & Cross-Node Session Resumption
-
-```mermaid
-flowchart TB
-    PROXY["Upstream RADIUS Proxy<br/>(Single Source IP)"]
-
-    subgraph NS["Citrix ADC (NetScaler)"]
-        DMZ_VIP["DMZ VIP (10.20.30.100:1812)<br/>• USIP Enabled (-usip YES)<br/>• Persistence: CALLING_STATION_ID (2m)<br/>• Auto Switch-Back Enabled"]
-    end
-
-    subgraph N1["Primary Host (192.168.10.11)"]
-        FR1["FreeRADIUS Node 1<br/>(Active EAP-TLS Handshake)"]
-        RD1["Redis Cluster Node 1<br/>(mTLS :6379)"]
-    end
-
-    subgraph N2["Backup Host (192.168.10.12)"]
-        FR2["FreeRADIUS Node 2<br/>(Standby / Failover Target)"]
-        RD2["Redis Cluster Node 2<br/>(mTLS :6379)"]
-    end
-
-    PROXY -->|"1. EAP-TLS Access-Request<br/>(Single Proxy IP + Client MAC)"| DMZ_VIP
-
-    DMZ_VIP -->|"2. Primary Route<br/>(Preserves Proxy Source IP)"| FR1
-    DMZ_VIP -. "4. Failover / In-Flight Handshake<br/>(Pinned via Calling-Station-Id)" .-> FR2
-
-    FR1 -->|"3a. Store TLS-Session-Data"| RD1
-    RD1 <==>|"3b. mTLS Cluster Sync (:16379)"| RD2
-    RD2 -. "5. Resume Cached TLS Session<br/>(No Full Re-Auth Needed)" .-> FR2
-```
-
-### 5. FreeRADIUS `cache_tls` & Mutual-TLS Redis Cluster Architecture
-
-```mermaid
-flowchart TB
-    DNS["Bootstrap Discovery<br/>redis-cluster.internal<br/>(Round-Robin DNS / extra_hosts)<br/>192.168.10.11 & 192.168.10.12"]
-
-    subgraph FR_Group["FreeRADIUS Nodes (rlm_cache_redis + rlm_eap)"]
-        subgraph N1_FR["Node 1: RADIUS-EAP-IEEE8021X-1"]
-            EAP1["eap module<br/>(EAP-TLS Handshake &<br/>Session Ticket Generator)"]
-            CACHE1["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
-            EAP1 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE1
-        end
-
-        subgraph N2_FR["Node 2: RADIUS-EAP-IEEE8021X-2"]
-            EAP2["eap module<br/>(EAP-TLS Resumption &<br/>Session Ticket Validator)"]
-            CACHE2["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
-            EAP2 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE2
-        end
-    end
-
-    subgraph Cluster["2-Node Primary Redis Cluster (mTLS :6379 + Bus :16379)"]
-        RD1["radius-sslcache-redis-1<br/>192.168.10.11<br/>• Hash Slots: 0 – 8191<br/>• Cached EAP-TLS Tickets"]
-        RD2["radius-sslcache-redis-2<br/>192.168.10.12<br/>• Hash Slots: 8192 – 16383<br/>• Cached EAP-TLS Tickets"]
-    end
-
-    CACHE1 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
-    CACHE2 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
-
-    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD1
-    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD2
-
-    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD1
-    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD2
-
-    RD1 <==>|"4. Cluster Bus Gossip & Heartbeats<br/>(--tls-cluster yes :16379)"| RD2
-```
-
----
+# 
 
 # General Prerequisites
 
@@ -417,9 +288,47 @@ To distribute IEEE 802.1X traffic across Node 1 (192.168.10.11) and Node 2 (192.
 * Upstream radius-proxy SNIP in clients.conf: Add your radius-proxy Real-IP (SIP) to ./raddb/clients.conf - client radius-upstream-proxy on both nodes so FreeRADIUS accepts proxied RADIUS requests to upstream radius-proxy Real-IP as one radius client (source IP preservation)\*\*\*\*
 * Firewall Access: Allow HTTP traffic (8082/tcp) from the NetScaler SNIP to both 192.168.10.11 and 192.168.10.12.
 
+#### RADIUS Load Balancing & Synthetic Monitoring
+
+```mermaid
+flowchart TB
+    subgraph NS["Load Balancer (Citrix ADC)"]
+        VIP_IN["Internal VIP<br/>192.168.10.100 (SNIP)"]
+        VIP_DMZ["DMZ VIP<br/>10.20.30.100 (USIP)"]
+        PROBE["LB HTTP Monitors<br/>GET / :8082"]
+    end
+
+    subgraph N1["Primary Host (192.168.10.11)"]
+        AUTH1["FreeRADIUS<br/>1812/1813 UDP"]
+        subgraph MON1["Internal Monitoring Bridge (172.30.10.0/24)"]
+            APP1["Monitor App 1<br/>8082 TCP"]
+        end
+        APP1 -. "eapol_test" .-> AUTH1
+    end
+
+    subgraph N2["Backup Host (192.168.10.12)"]
+        AUTH2["FreeRADIUS<br/>1812/1813 UDP"]
+        subgraph MON2["Internal Monitoring Bridge (172.30.10.0/24)"]
+            APP2["Monitor App 2<br/>8082 TCP"]
+        end
+        APP2 -. "eapol_test" .-> AUTH2
+    end
+
+    VIP_IN -->|"Primary"| AUTH1
+    VIP_IN -. "Failover" .-> AUTH2
+
+    VIP_DMZ -->|"Primary"| AUTH1
+    VIP_DMZ -. "Failover" .-> AUTH2
+
+    PROBE -->|"HTTP 200"| APP1
+    PROBE -->|"HTTP 200"| APP2
+```
+
+#### 
+
 ---
 
-### Why Active / Passive with an Upstream EAP-TLS RADIUS Proxy?
+### Active / Passive with an Upstream RADIUS Proxy
 
 When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards certificate-only EAP-TLS authentication requests from a single source IP to the load balancer VIP (192.168.10.100), an Active / Passive topology is used for the following reasons:
 
@@ -427,6 +336,38 @@ When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards c
 - Sub-Handshake Persistence (CALLING_STATION_ID): Even though traffic arrives from one proxy IP, the load balancer inspects the inner RADIUS Calling-Station-Id attribute (client MAC address). When Node 1 recovers and auto switch-back occurs (-disablePrimaryOnDown DISABLED), in-flight EAP-TLS certificate handshakes remain pinned to Node 2 until completion while new authentications route back to Node 1.
 - Local Health Detection & Fast Failover: Rather than relying on a remote upstream proxy to detect a down RADIUS server through packet timeouts, the local load balancer continuously probes both nodes via radiusmon-python (:8082). Failover to Node 2 happens locally and transparently before the upstream proxy times out.
 - Instant TLS Session Resumption: While Node 1 serves active EAP-TLS authentications, Node 2 continuously receives replicated TLS-Session-Data tickets over the mutual-TLS Redis Cluster. Upon failover, roaming clients forwarded by the upstream proxy seamlessly resume cached TLS sessions on Node 2 without performing a full certificate handshake.
+
+#### Upstream RADIUS Proxy Flow & Cross-Node Session Resumption
+
+```mermaid
+flowchart TB
+    PROXY["Upstream RADIUS Proxy<br/>(Single Source IP)"]
+
+    subgraph NS["Citrix ADC (NetScaler)"]
+        DMZ_VIP["DMZ VIP (10.20.30.100:1812)<br/>• USIP Enabled (-usip YES)<br/>• Persistence: CALLING_STATION_ID (2m)<br/>• Auto Switch-Back Enabled"]
+    end
+
+    subgraph N1["Primary Host (192.168.10.11)"]
+        FR1["FreeRADIUS Node 1<br/>(Active EAP-TLS Handshake)"]
+        RD1["Redis Cluster Node 1<br/>(mTLS :6379)"]
+    end
+
+    subgraph N2["Backup Host (192.168.10.12)"]
+        FR2["FreeRADIUS Node 2<br/>(Standby / Failover Target)"]
+        RD2["Redis Cluster Node 2<br/>(mTLS :6379)"]
+    end
+
+    PROXY -->|"1. EAP-TLS Access-Request<br/>(Single Proxy IP + Client MAC)"| DMZ_VIP
+
+    DMZ_VIP -->|"2. Primary Route<br/>(Preserves Proxy Source IP)"| FR1
+    DMZ_VIP -. "4. Failover / In-Flight Handshake<br/>(Pinned via Calling-Station-Id)" .-> FR2
+
+    FR1 -->|"3a. Store TLS-Session-Data"| RD1
+    RD1 <==>|"3b. mTLS Cluster Sync (:16379)"| RD2
+    RD2 -. "5. Resume Cached TLS Session<br/>(No Full Re-Auth Needed)" .-> FR2
+```
+
+### 
 
 ---
 
@@ -471,6 +412,8 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 
 1. Internal Services (SVC_RADIUS-\*, -usip NO): The NetScaler replaces the client IP with its own Subnet IP (SNIP). Return traffic routes naturally back to the NetScaler without special routing rules on the backend.
 2. DMZ Services (SVC_DMZ_RADIUS-\*, -usip YES): The NetScaler preserves the original DMZ NAS/Access Point IP address so FreeRADIUS can identify individual DMZ network devices.
+
+# 
 
 ---
 
@@ -764,6 +707,77 @@ docker network inspect radius-service-net
 ```
 
 ---
+
+## Radius Service Architecture
+
+#### FreeRADIUS cache_tls & Mutual-TLS Redis Cluster Architecture
+
+```mermaid
+flowchart TB
+    DNS["Bootstrap Discovery<br/>redis-cluster.internal<br/>(Round-Robin DNS / extra_hosts)<br/>192.168.10.11 & 192.168.10.12"]
+
+    subgraph FR_Group["FreeRADIUS Nodes (rlm_cache_redis + rlm_eap)"]
+        subgraph N1_FR["Node 1: RADIUS-EAP-IEEE8021X-1"]
+            EAP1["eap module<br/>(EAP-TLS Handshake &<br/>Session Ticket Generator)"]
+            CACHE1["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
+            EAP1 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE1
+        end
+
+        subgraph N2_FR["Node 2: RADIUS-EAP-IEEE8021X-2"]
+            EAP2["eap module<br/>(EAP-TLS Resumption &<br/>Session Ticket Validator)"]
+            CACHE2["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
+            EAP2 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE2
+        end
+    end
+
+    subgraph Cluster["2-Node Primary Redis Cluster (mTLS :6379 + Bus :16379)"]
+        RD1["radius-sslcache-redis-1<br/>192.168.10.11<br/>• Hash Slots: 0 – 8191<br/>• Cached EAP-TLS Tickets"]
+        RD2["radius-sslcache-redis-2<br/>192.168.10.12<br/>• Hash Slots: 8192 – 16383<br/>• Cached EAP-TLS Tickets"]
+    end
+
+    CACHE1 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
+    CACHE2 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
+
+    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD1
+    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD2
+
+    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD1
+    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD2
+
+    RD1 <==>|"4. Cluster Bus Gossip & Heartbeats<br/>(--tls-cluster yes :16379)"| RD2
+```
+
+---
+
+#### Mutual-TLS Redis Cluster (EAP-TLS Session Resumption)
+
+```mermaid
+flowchart LR
+    subgraph N1["Host 1 (192.168.10.11)"]
+        FR1["FreeRADIUS-1<br/>(rlm_redis)"]
+        INIT1["redis-cluster-init<br/>(One-Shot Bootstrap)"]
+        RD1["Redis Node 1<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
+    end
+
+    subgraph N2["Host 2 (192.168.10.12)"]
+        FR2["FreeRADIUS-2<br/>(rlm_redis)"]
+        INIT2["redis-cluster-init<br/>(One-Shot Bootstrap)"]
+        RD2["Redis Node 2<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
+    end
+
+    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
+    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
+
+    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
+    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
+
+    RD1 <==>|"Cluster Bus & Sync<br/>(mTLS :16379)"| RD2
+
+    INIT1 -. "CLUSTER CREATE / CHECK" .-> RD1
+    INIT2 -. "CLUSTER CREATE / CHECK" .-> RD2
+```
+
+# 
 
 ## Security & Operational Notes
 
