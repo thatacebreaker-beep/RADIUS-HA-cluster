@@ -289,6 +289,43 @@ flowchart TB
     RD2 -. "5. Resume Cached TLS Session<br/>(No Full Re-Auth Needed)" .-> FR2
 ```
 
+### 5. FreeRADIUS `cache_tls` & Mutual-TLS Redis Cluster Architecture
+
+```mermaid
+flowchart TB
+    DNS["Bootstrap Discovery<br/>redis-cluster.internal<br/>(Round-Robin DNS / extra_hosts)<br/>192.168.10.11 & 192.168.10.12"]
+
+    subgraph FR_Group["FreeRADIUS Nodes (rlm_cache_redis + rlm_eap)"]
+        subgraph N1_FR["Node 1: RADIUS-EAP-IEEE8021X-1"]
+            EAP1["eap module<br/>(EAP-TLS Handshake &<br/>Session Ticket Generator)"]
+            CACHE1["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
+            EAP1 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE1
+        end
+
+        subgraph N2_FR["Node 2: RADIUS-EAP-IEEE8021X-2"]
+            EAP2["eap module<br/>(EAP-TLS Resumption &<br/>Session Ticket Validator)"]
+            CACHE2["cache_tls module<br/>• Store: TLS-Session-Data<br/>• Load: Session-ID Lookup"]
+            EAP2 <-->|"sites-enabled/default<br/>(Post-Auth Store / Recv-Request Load)"| CACHE2
+        end
+    end
+
+    subgraph Cluster["2-Node Primary Redis Cluster (mTLS :6379 + Bus :16379)"]
+        RD1["radius-sslcache-redis-1<br/>192.168.10.11<br/>• Hash Slots: 0 – 8191<br/>• Cached EAP-TLS Tickets"]
+        RD2["radius-sslcache-redis-2<br/>192.168.10.12<br/>• Hash Slots: 8192 – 16383<br/>• Cached EAP-TLS Tickets"]
+    end
+
+    CACHE1 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
+    CACHE2 -. "1. Seed Topology (CLUSTER SLOTS)" .-> DNS
+
+    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD1
+    CACHE1 -->|"2. Write TLS-Session-Data<br/>(CRC16 Slot Routing :6379)"| RD2
+
+    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD1
+    CACHE2 <-->|"3. Read / Resume Session Ticket<br/>(Direct mTLS :6379)"| RD2
+
+    RD1 <==>|"4. Cluster Bus Gossip & Heartbeats<br/>(--tls-cluster yes :16379)"| RD2
+```
+
 ---
 
 # General Prerequisites
