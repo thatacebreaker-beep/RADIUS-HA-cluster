@@ -133,26 +133,61 @@ services:
       - radius-eap-ieee8021x-1
 ```
 
-## Architecture Diagram
+#### How It Works
 
-#### Diagram
+1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
+2. Idempotent Cluster Creation: Checks cluster info for cluster_state:ok. If the cluster is not yet initialized, it creates a 2-node primary cluster (--cluster-replicas 0). On subsequent stack restarts, it skips creation.
+3. Health Verification: Re-checks cluster_state:ok and exits with code 0 only when the cluster is healthy.
+4. Ordered Startup: FreeRADIUS (radius-eap-ieee8021x) uses depends_on with condition: service_completed_successfully on redis-cluster-init, preventing rlm_redis connection errors at boot.
+
+---
+
+#### Stack Healthcheck & Startup Ordering (docker compose)
+
+Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
+
+#### Ordered Initialization
+  1. redis-cluster-init uses depends_on with condition: service_healthy
+  2. it waits until the local Redis TLS listener is actively responding
+  3. Then starts polling the peer node and running --cluster create.
+
+#### Full Startup Chain:
+  1. radius-sslcache-redis starts and passes its mTLS healthcheck (healthy).
+  2. redis-cluster-init polls both nodes, verifies or creates the cluster, and exits (service_completed_successfully).
+  3. radius-eap-ieee8021x starts FreeRADIUS once the cluster is confirmed healthy.
+  4. radiusmon-application begins synthetic eapol_test health checks against FreeRADIUS.
+
+#### Environment Variables
+
+Configure the cluster endpoints in your .env file (defaults shown below):
+
+| Variable             | Default         | Description                                        |
+|----------------------|-----------------|----------------------------------------------------|
+| `NODE_1_IP`          | `192.168.10.11` | Host IP of Redis Node 1                            |
+| `NODE_2_IP`          | `192.168.10.12` | Host IP of Redis Node 2                            |
+| `REDIS_CLUSTER_PORT` | `6379`          | TLS port used for Redis client and cluster traffic |
+
+---
+
+## Architecture Diagram
 
 ```mermaid
 flowchart TB
-    subgraph Clients["RADIUS Clients & Network Infrastructure"]
+    subgraph Clients["RADIUS Clients & External Monitoring"]
         INT_NAS["Internal Switches / APs / Proxy"]
         DMZ_NAS["DMZ Access Points / NAS"]
+        EXT_MON["External Monitoring / Dashboard<br/>(radiusmon-python UI)"]
     end
 
     subgraph NS["Citrix ADC (NetScaler)"]
         INT_VIP["Internal VIP<br/>192.168.10.100:1812-1813<br/>SNIP Mode (-usip NO)"]
         DMZ_VIP["DMZ VIP<br/>10.20.30.100:1812-1813<br/>USIP Mode (-usip YES)"]
-        MON_PROBE["HTTP Health Monitors<br/>GET / :8082"]
+        LB_MON["LB HTTP Health Monitors<br/>GET / :8082"]
     end
 
     subgraph N1["Node 1 (Primary - 192.168.10.11)"]
         FR1["FreeRADIUS<br/>1812/udp, 1813/udp"]
-        RM1["Synthetic Monitor<br/>8082/tcp"]
+        RM1["radiusmon-application-1<br/>8082/tcp"]
         RD1["Redis Cluster Node 1<br/>6379/tcp, 16379/tcp"]
         RM1 -. "eapol_test<br/>172.30.10.0/24" .-> FR1
         FR1 <-->|"mTLS Session Cache"| RD1
@@ -160,7 +195,7 @@ flowchart TB
 
     subgraph N2["Node 2 (Backup - 192.168.10.12)"]
         FR2["FreeRADIUS<br/>1812/udp, 1813/udp"]
-        RM2["Synthetic Monitor<br/>8082/tcp"]
+        RM2["radiusmon-application-2<br/>8082/tcp"]
         RD2["Redis Cluster Node 2<br/>6379/tcp, 16379/tcp"]
         RM2 -. "eapol_test<br/>172.30.10.0/24" .-> FR2
         FR2 <-->|"mTLS Session Cache"| RD2
@@ -175,46 +210,14 @@ flowchart TB
     DMZ_VIP -->|"Primary (Client IP)"| FR1
     DMZ_VIP -. "Failover" .-> FR2
 
-    MON_PROBE -->|"HTTP 200"| RM1
-    MON_PROBE -->|"HTTP 200"| RM2
+    LB_MON -->|"HTTP 200 Check"| RM1
+    LB_MON -->|"HTTP 200 Check"| RM2
+
+    EXT_MON -->|"Status / Metrics :8082"| RM1
+    EXT_MON -->|"Status / Metrics :8082"| RM2
 
     RD1 <==>|"mTLS Cluster Sync"| RD2
 ```
-
-
-#### How It Works
-
-1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
-2. Idempotent Cluster Creation: Checks cluster info for cluster_state:ok. If the cluster is not yet initialized, it creates a 2-node primary cluster (--cluster-replicas 0). On subsequent stack restarts, it skips creation.
-3. Health Verification: Re-checks cluster_state:ok and exits with code 0 only when the cluster is healthy.
-4. Ordered Startup: FreeRADIUS (radius-eap-ieee8021x) uses depends_on with condition: service_completed_successfully on redis-cluster-init, preventing rlm_redis connection errors at boot.
-
-#### Environment Variables
-
-Configure the cluster endpoints in your .env file (defaults shown below):
-
-| Variable             | Default         | Description                                        |
-|----------------------|-----------------|----------------------------------------------------|
-| `NODE_1_IP`          | `192.168.10.11` | Host IP of Redis Node 1                            |
-| `NODE_2_IP`          | `192.168.10.12` | Host IP of Redis Node 2                            |
-| `REDIS_CLUSTER_PORT` | `6379`          | TLS port used for Redis client and cluster traffic |
-
----
-
-### 3. Stack Healthcheck & Startup Ordering (docker compose)
-
-Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
-
-#### Ordered Initialization
-  1. redis-cluster-init uses depends_on with condition: service_healthy
-  2. it waits until the local Redis TLS listener is actively responding
-  3. Then starts polling the peer node and running --cluster create.
-
-#### Full Startup Chain:
-  1. radius-sslcache-redis starts and passes its mTLS healthcheck (healthy).
-  2. redis-cluster-init polls both nodes, verifies or creates the cluster, and exits (service_completed_successfully).
-  3. radius-eap-ieee8021x starts FreeRADIUS once the cluster is confirmed healthy.
-  4. radiusmon-application begins synthetic eapol_test health checks against FreeRADIUS.
 
 ---
 
