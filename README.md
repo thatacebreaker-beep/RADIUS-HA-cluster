@@ -34,7 +34,7 @@ client radius-service-net {
 }
 ```
 
-### 2. Connecting External Containers (external: true)
+### 2. Connecting other External radius or monitoring Containers (external: true)
 
 To allow a container in another docker-compose.yml stack on the same host to authenticate against FreeRADIUS, attach it to the external radius-service-net network and target the container hostname (RADIUS-EAP-IEEE8021X-1 on Node 1, or RADIUS-EAP-IEEE8021X-2 on Node 2) on UDP port 1812:
 
