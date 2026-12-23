@@ -57,8 +57,6 @@ services:
 
 To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot redis-cluster-init container.
 
-on Node 2) on UDP port 1812:
-
 ```yaml
 services:
   radius-sslcache-redis-1:
