@@ -34,7 +34,7 @@ services:
       - no-new-privileges:true
     environment:
       TZ: ${TZ:-Europe/Amsterdam}
-      REDIS_ANNOUNCE_IP: ${NODE_IP:-192.168.10.12}
+      REDIS_ANNOUNCE_IP: ${NODE_IP:-192.168.10.11}
       REDIS_PORT: ${REDIS_CLUSTER_PORT:-6379}
     tmpfs:
       # - /data:uid=999,gid=999,size=64m
@@ -50,8 +50,8 @@ services:
         gid: "999"
         mode: 0400
     ports:
-      - "${NODE_IP:-192.168.10.12}:6379:6379"
-      - "${NODE_IP:-192.168.10.12}:16379:16379"
+      - "${NODE_IP:-192.168.10.11}:6379:6379"
+      - "${NODE_IP:-192.168.10.11}:16379:16379"
     command: >
       sh -c 'REDIS_PASS="$$(cat /run/secrets/redis_secret)" &&
       exec redis-server --port 0 --tls-port "$${REDIS_PORT}"
@@ -60,6 +60,50 @@ services:
       --cluster-enabled yes --cluster-config-file /data/nodes.conf --cluster-node-timeout 5000
       --cluster-announce-ip "$${REDIS_ANNOUNCE_IP}" --cluster-announce-port "$${REDIS_PORT}" --cluster-announce-bus-port 16379
       --requirepass "$${REDIS_PASS}" --masterauth "$${REDIS_PASS}"'
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key --no-auth-warning -a $$(cat /run/secrets/redis_secret) -p $${REDIS_PORT} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis-cluster-init:
+    image: redis:7.4-alpine
+    container_name: radius-sslcache-redis-init-2
+    restart: "no"
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - radius-sslcache-redis-2
+    tmpfs:
+      - /tmp:noexec,nosuid,size=16m
+    volumes:
+      - ./certs/ca_chain.pem:/tls/ca_chain.pem:ro
+      - ./certs/server.pem:/tls/server.pem:ro
+      - ./certs/server.key:/tls/server.key:ro
+    secrets:
+      - source: redis_secret
+        uid: "999"
+        gid: "999"
+        mode: 0400
+    environment:
+      NODE_1_IP: ${NODE_1_IP:-192.168.10.11}
+      NODE_2_IP: ${NODE_2_IP:-192.168.10.12}
+      REDIS_PORT: ${REDIS_CLUSTER_PORT:-6379}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        TLS="redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key --no-auth-warning -a $$(cat /run/secrets/redis_secret)"
+        until $$TLS -h "$$NODE_1_IP" -p "$$REDIS_PORT" ping && $$TLS -h "$$NODE_2_IP" -p "$$REDIS_PORT" ping; do sleep 2; done
+        $$TLS -h "$$NODE_1_IP" -p "$$REDIS_PORT" cluster info | grep -q "cluster_state:ok" || \
+          $$TLS --cluster create "$$NODE_1_IP:$$REDIS_PORT" "$$NODE_2_IP:$$REDIS_PORT" --cluster-replicas 0 --cluster-yes
+        $$TLS -h "$$NODE_1_IP" -p "$$REDIS_PORT" cluster info | grep -q "cluster_state:ok"
+    depends_on:
+      radius-sslcache-redis-2:
+        condition: service_healthy
 
   radius-eap-ieee8021x-2:
     build:
@@ -81,8 +125,8 @@ services:
     dns_search:
       - ${DNS_SEARCH_DOMAIN:-internal}
     # extra_hosts:
-    #  - "redis-cluster.internal:192.168.10.12"
-    #  - "redis-cluster.internal:192.168.10.11"     
+    #  - "redis-cluster.internal:192.168.10.11"
+    #  - "redis-cluster.internal:192.168.10.12"      
     environment:
       TZ: ${TZ:-Europe/Amsterdam}
       REDIS_CLUSTER_HOST: ${REDIS_CLUSTER_HOST:-redis-cluster.internal}
@@ -102,11 +146,14 @@ services:
         gid: "101"
         mode: 0400
     ports:
-      - "${NODE_IP:-192.168.10.12}:1812:1812/udp"
-      - "${NODE_IP:-192.168.10.12}:1813:1813/udp"
+      - "${NODE_IP:-192.168.10.11}:1812:1812/udp"
+      - "${NODE_IP:-192.168.10.11}:1813:1813/udp"
     entrypoint: >
       sh -c 'export REDIS_PASSWORD="$$(cat /run/secrets/redis_secret)" &&
       exec /docker-entrypoint.sh freeradius -f'
+    depends_on:
+      redis-cluster-init:
+        condition: service_completed_successfully
 
   radiusmon-application-2:
     build:
@@ -150,6 +197,6 @@ services:
         gid: "10001"
         mode: 0400
     ports:
-      - "${NODE_IP:-192.168.10.12}:8082:8082"
+      - "${NODE_IP:-192.168.10.11}:8082:8082"
     depends_on:
       - radius-eap-ieee8021x-2
