@@ -183,17 +183,9 @@ When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards *
 - **Local Health Detection & Fast Failover:** Rather than relying on a remote upstream proxy to detect a down RADIUS server through packet timeouts, the local load balancer continuously probes both nodes via `radiusmon-python` (`:8082`). Failover to Node 2 happens locally and transparently before the upstream proxy times out.
 - **Instant TLS Session Resumption:** While Node 1 serves active EAP-TLS authentications, Node 2 continuously receives replicated `TLS-Session-Data` tickets over the mutual-TLS Redis Cluster. Upon failover, roaming clients forwarded by the upstream proxy seamlessly resume cached TLS sessions on Node 2 without performing a full certificate handshake.
 
-### Source IP Preservation (`-usip YES`) & Routing Requirements
-
-Because `-usip YES` is enabled on the NetScaler backend services, EAP-TLS packets arrive at FreeRADIUS with the original source IP of the upstream RADIUS proxy (or NAS) intact:
-
-- **Return Traffic Routing:** Both Docker hosts (`192.168.10.11` and `192.168.10.12`) **must** route return traffic for the upstream proxy back through the NetScaler SNIP (via default gateway, static route, or NetScaler MAC-Based Forwarding). If return packets bypass the NetScaler, the upstream proxy will drop them because the source IP will be `.11`/`.12` instead of the VIP (`192.168.10.100`).
-- **FreeRADIUS `clients.conf`:** Add the real IP address of the upstream RADIUS proxy (and any direct switches/APs) to `./raddb/clients.conf` on **both** Node 1 and Node 2, as FreeRADIUS sees the original client IP rather than the NetScaler SNIP.
-- **Authentication-Only Scope (`1812/udp`):** If the upstream proxy only forwards EAP-TLS authentication and does not send RADIUS Accounting (`1813/udp`), you only need to expose and load-balance UDP port `1812` from the proxy.
-
 ---
 
-## Load Balancer Example: Citrix NetScaler / ADC
+### Load Balancer Example: Citrix NetScaler / ADC
 
 ### Source IP Preservation (`-usip YES`) & Routing Requirements
 
