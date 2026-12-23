@@ -327,7 +327,14 @@ client radius-service-net {
     secret = <radius-monitoring-shared-secret>
 }
 
-## Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
+## Upstream-Radius-Proxy (for Radius upstream-proxy))
+client radius-upstream-proxy {
+    ipaddr = 10.0.0.0/24
+    shortname = radius-upstream-proxy
+    secret = <radius-upstream-proxy-shared-secret>
+}
+
+## Physical/VLAN network (for switches, and APs)
 client radius-eap-service {
     ipaddr = 192.168.10.0/24
     shortname = radius-eap-service
@@ -413,7 +420,14 @@ client radius-service-net {
     secret = <radius-monitoring-shared-secret>
 }
 
-## Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)
+## Upstream-Radius-Proxy (for Radius upstream-proxy))
+client radius-upstream-proxy {
+    ipaddr = 10.0.0.0/24
+    shortname = radius-upstream-proxy
+    secret = <radius-upstream-proxy-shared-secret>
+}
+
+## Physical/VLAN network (for switches, and APs)
 client radius-eap-service {
     ipaddr = 192.168.10.0/24
     shortname = radius-eap-service
