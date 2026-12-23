@@ -235,7 +235,29 @@ flowchart LR
     INIT2 -. "CLUSTER CREATE / CHECK" .-> RD2
 ```
 
+### 3. Stack & Redis Cluster Initialization Order
 
+```mermaid
+flowchart TD
+    START(["docker compose up -d"]) --> RD_START["1. radius-sslcache-redis Starts<br/>(mTLS Listener on :6379 / :16379)"]
+    
+    RD_START --> RD_HC{"2. Docker Healthcheck<br/>redis-cli --tls PING == PONG?"}
+    RD_HC -- "Retry (10s)" --> RD_HC
+    RD_HC -- "service_healthy" --> INIT_START["3. redis-cluster-init Starts<br/>(One-Shot Bootstrap Container)"]
+
+    INIT_START --> POLL{"4. Poll Peer & Local Nodes<br/>Both Respond to mTLS PING?"}
+    POLL -- "Sleep 2s" --> POLL
+    POLL -- "Both Online" --> CHECK{"5. Check Cluster State<br/>cluster_state:ok?"}
+
+    CHECK -- "No (First Boot)" --> CREATE["6a. Run --cluster create<br/>(--cluster-replicas 0)"]
+    CREATE --> VERIFY["Verify cluster_state:ok"]
+    CHECK -- "Yes (Restart)" --> VERIFY
+
+    VERIFY --> INIT_EXIT(["7. redis-cluster-init Exits (Code 0)<br/>service_completed_successfully"])
+
+    INIT_EXIT --> FR_START["8. RADIUS-EAP-IEEE8021X Starts<br/>(Connects to Redis Cluster Map)"]
+    FR_START --> MON_START["9. radiusmon-application Starts<br/>(Begins Synthetic eapol_test Probes :8082)"]
+```
 
 ---
 
