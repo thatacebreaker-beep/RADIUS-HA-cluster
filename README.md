@@ -202,18 +202,18 @@ add lb monitor radiusmon-application-2 HTTP -respCode 200 -httpRequest "GET /" -
 add server RADIUS-EAP-IEEE8021X-1 192.168.10.11
 add server RADIUS-EAP-IEEE8021X-2 192.168.10.12
 
-# 3. Create Node 1 (Primary) Services and Bind Monitor
-add service SVC_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812
+# 3. Create Node 1 (Primary) Services with USIP Enabled and Bind Monitor
+add service SVC_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812 -usip YES
 bind service SVC_RADIUS-EAP-IEEE8021X-1_1812 -monitorName radiusmon-application-1
 
-add service SVC_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813
+add service SVC_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813 -usip YES
 bind service SVC_RADIUS-EAP-IEEE8021X-1_1813 -monitorName radiusmon-application-1
 
-# 4. Create Node 2 (Secondary/Backup) Services and Bind Monitor
-add service SVC_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812
+# 4. Create Node 2 (Secondary/Backup) Services with USIP Enabled and Bind Monitor
+add service SVC_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812 -usip YES
 bind service SVC_RADIUS-EAP-IEEE8021X-2_1812 -monitorName radiusmon-application-2
 
-add service SVC_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813
+add service SVC_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813 -usip YES
 bind service SVC_RADIUS-EAP-IEEE8021X-2_1813 -monitorName radiusmon-application-2
 
 # 5. Create Active & Backup Virtual Servers (Auth 1812) with Auto Switch-Back & EAP Stickiness
