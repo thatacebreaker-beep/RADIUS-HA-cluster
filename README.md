@@ -257,16 +257,28 @@ chmod 644 ./certs/*
 
 # Generate .env for Node 1
 printf '%s\n' \
-  'NODE_IP=192.168.10.11' \
-  'REDIS_CLUSTER_HOST=redis-cluster.internal' \
-  'REDIS_CLUSTER_PORT=6379' \
-  'TZ=Europe/Amsterdam' \
-  'MON_TIMEOUT=5' \
-  'MON_COOLDOWN=9' \
-  'DNS_SERVER_1=192.168.10.1' \
-  'DNS_SERVER_2=192.168.10.2' \
-  'DNS_SEARCH_DOMAIN=internal' \  
-  'MON_REFRESH=10' > .env && chmod 644 .env
+  "# General" \
+  "TZ=Europe/Amsterdam" \
+  "" \
+  "# Node & Cluster Addressing" \
+  "NODE_ID=1" \
+  "NODE_IP=192.168.10.11" \
+  "NODE_1_IP=192.168.10.11" \
+  "NODE_2_IP=192.168.10.12" \
+  "" \
+  "# Redis Cluster" \
+  "REDIS_CLUSTER_HOST=redis-cluster.internal" \
+  "REDIS_CLUSTER_PORT=6379" \
+  "" \
+  "# DNS Configuration (FreeRADIUS)" \
+  "DNS_SERVER_1=192.168.10.1" \
+  "DNS_SERVER_2=192.168.10.2" \
+  "DNS_SEARCH_DOMAIN=internal" \
+  "" \
+  "# RADIUS Health Monitor (radiusmon-python)" \
+  "MON_TIMEOUT=5" \
+  "MON_COOLDOWN=9" \
+  "MON_REFRESH=10" > .env && chmod 644 .env
 
 # Build container images
 docker compose build
@@ -328,16 +340,28 @@ chmod 644 ./certs/*
 
 # Generate .env for Node 2
 printf '%s\n' \
-  'NODE_IP=192.168.10.12' \
-  'REDIS_CLUSTER_HOST=redis-cluster.internal' \
-  'REDIS_CLUSTER_PORT=6379' \
-  'TZ=Europe/Amsterdam' \
-  'MON_TIMEOUT=5' \
-  'MON_COOLDOWN=9' \
-  'DNS_SERVER_1=192.168.10.1' \
-  'DNS_SERVER_2=192.168.10.2' \
-  'DNS_SEARCH_DOMAIN=internal' \  
-  'MON_REFRESH=10' > .env && chmod 644 .env
+  "# General" \
+  "TZ=Europe/Amsterdam" \
+  "" \
+  "# Node & Cluster Addressing" \
+  "NODE_ID=2" \
+  "NODE_IP=192.168.10.12" \
+  "NODE_1_IP=192.168.10.11" \
+  "NODE_2_IP=192.168.10.12" \
+  "" \
+  "# Redis Cluster" \
+  "REDIS_CLUSTER_HOST=redis-cluster.internal" \
+  "REDIS_CLUSTER_PORT=6379" \
+  "" \
+  "# DNS Configuration (FreeRADIUS)" \
+  "DNS_SERVER_1=192.168.10.1" \
+  "DNS_SERVER_2=192.168.10.2" \
+  "DNS_SEARCH_DOMAIN=internal" \
+  "" \
+  "# RADIUS Health Monitor (radiusmon-python)" \
+  "MON_TIMEOUT=5" \
+  "MON_COOLDOWN=9" \
+  "MON_REFRESH=10" > .env && chmod 644 .env
 
 # Build container images
 docker compose build
