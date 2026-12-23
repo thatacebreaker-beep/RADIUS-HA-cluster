@@ -395,28 +395,34 @@ docker network inspect radius-service-net
 
 ---
 
-### Step 7: Initialize & Verify the TLS Redis Cluster
+## Automated Redis Cluster Initialization
 
-On **Node 1**, join both Redis nodes into a 2-master TLS cluster using the mounted Docker secret:
+To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot `redis-cluster-init` container.
 
-```bash
-cd /RADIUS-HA-cluster
-docker exec -it radius-sslcache-redis-1 sh -c \
-  'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
-  -a "$(cat /run/secrets/redis_secret)" \
-  --cluster create 192.168.10.11:6379 192.168.10.12:6379 \
-  --cluster-replicas 0 --cluster-yes'
-```
+### How It Works
 
-On **Node 2**, verify that the cluster is healthy and both nodes are connected (`cluster_state:ok`, `cluster_known_nodes:2`):
+1. **Wait for Nodes:** Polls both cluster nodes over mTLS (`ping`) until both endpoints respond.
+2. **Idempotent Cluster Creation:** Checks `cluster info` for `cluster_state:ok`. If the cluster is not yet initialized, it creates a 2-node primary cluster (`--cluster-replicas 0`). On subsequent stack restarts, it skips creation.
+3. **Health Verification:** Re-checks `cluster_state:ok` and exits with code `0` only when the cluster is healthy.
+4. **Ordered Startup:** FreeRADIUS (`radius-eap-ieee8021x`) uses `depends_on` with `condition: service_completed_successfully` on `redis-cluster-init`, preventing `rlm_redis` connection errors at boot.
 
-```bash
-cd /RADIUS-HA-cluster
-docker exec -it radius-sslcache-redis-2 sh -c \
-  'redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key \
-  -a "$(cat /run/secrets/redis_secret)" \
-  cluster info'
-```
+### Environment Variables
+
+Configure the cluster endpoints in your `.env` file (defaults shown below):
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `NODE_1_IP` | `192.168.10.11` | Host IP of Redis Node 1 |
+| `NODE_2_IP` | `192.168.10.12` | Host IP of Redis Node 2 |
+| `REDIS_CLUSTER_PORT` | `6379` | TLS port used for Redis client and cluster traffic |
+
+### Security Hardening
+
+The `redis-cluster-init` container mirrors the hardening profile of the Redis nodes:
+* **Non-root execution:** Runs as UID/GID `999:999` (`redis`).
+* **Immutable filesystem:** Uses `read_only: true` with a restricted `noexec,nosuid` `/tmp` `tmpfs` mount.
+* **Privilege restrictions:** Drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true`.
+* **Least-privilege secrets & certs:** Mounts only the required TLS certificates (`ca_chain.pem`, `server.pem`, `server.key`) as read-only and restricts `/run/secrets/redis_secret` to mode `0400`.
 
 ---
 
@@ -424,4 +430,3 @@ docker exec -it radius-sslcache-redis-2 sh -c \
 
 * **Hardened Containers:** All services run as unprivileged users (`999` for Redis, `101` for FreeRADIUS, `10001` for `radiusmon`), with `read_only: true` root filesystems, `cap_drop: [ALL]`, `no-new-privileges:true`, and `0400` Docker secrets.
 * **EAP Handshake Stickiness:** Because multi-packet EAP-TLS handshakes keep active OpenSSL state on volume (or RAM) until completion, configure your upstream switch or load balancer with source-IP or `Calling-Station-Id` persistence. Once authenticated, Redis shares the session ticket so subsequent reconnections resume across either node.
-* **Ephemeral Cluster State:** Redis `/data/nodes.conf` can be stored in-memory uncommenting docker-compose (# - /data:uid=999,gid=999,size=64m) `tmpfs`, commenting out docker-compose (- redis_data:/data) `volumes`. Note:If a host reboots, re-run Step 7 to re-initialize the cluster topology.
