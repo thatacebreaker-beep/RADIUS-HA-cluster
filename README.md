@@ -18,11 +18,51 @@ This stack is designed for an active/passive load-balancing topology where **Nod
 
 ---
 
-## Internal stack used Client monitoring Network (`radius-service-net`)
+## Automated Redis Cluster Initialization
+
+To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot `redis-cluster-init` container.
+
+---
+
+### 1. How It Works
+
+1. **Wait for Nodes:** Polls both cluster nodes over mTLS (`ping`) until both endpoints respond.
+2. **Idempotent Cluster Creation:** Checks `cluster info` for `cluster_state:ok`. If the cluster is not yet initialized, it creates a 2-node primary cluster (`--cluster-replicas 0`). On subsequent stack restarts, it skips creation.
+3. **Health Verification:** Re-checks `cluster_state:ok` and exits with code `0` only when the cluster is healthy.
+4. **Ordered Startup:** FreeRADIUS (`radius-eap-ieee8021x`) uses `depends_on` with `condition: service_completed_successfully` on `redis-cluster-init`, preventing `rlm_redis` connection errors at boot.
+
+---
+
+### 2. Environment Variables
+
+Configure the cluster endpoints in your `.env` file (defaults shown below):
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `NODE_1_IP` | `192.168.10.11` | Host IP of Redis Node 1 |
+| `NODE_2_IP` | `192.168.10.12` | Host IP of Redis Node 2 |
+| `REDIS_CLUSTER_PORT` | `6379` | TLS port used for Redis client and cluster traffic |
+
+---
+
+### 3. Native Redis Healthcheck & Startup Ordering
+
+Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `healthcheck` that verifies mTLS readiness by running `redis-cli --tls ... ping` every 10 seconds until it receives a `PONG` response.
+
+* **Ordered Initialization:** `redis-cluster-init` uses `depends_on` with `condition: service_healthy` so it waits until the local Redis TLS listener is actively responding before polling the peer node and running `--cluster create`.
+* **Full Startup Chain:**
+  1. `radius-sslcache-redis` starts and passes its mTLS `healthcheck` (`healthy`).
+  2. `redis-cluster-init` polls both nodes, verifies or creates the cluster, and exits (`service_completed_successfully`).
+  3. `radius-eap-ieee8021x` starts FreeRADIUS once the cluster is confirmed healthy.
+  4. `radiusmon-application` begins synthetic `eapol_test` health checks against FreeRADIUS.
+
+---
+
+### 4. Internal stack used Client monitoring Network (`radius-service-net`)
 
 Each node creates an isolated custom Docker bridge network named **`radius-service-net`** (`172.30.10.0/24`) attached to `RADIUS-EAP-IEEE8021X` and `radiusmon-application`. This allows internal synthetic health checks and separate Docker Compose stacks on the same host to send RADIUS requests directly over the internal bridge without traversing the host LAN interface.
 
-### 1. Required `clients.conf` Entry
+#### Required `clients.conf` Entry
 
 Ensure the `172.30.10.0/24` subnet is registered in `./raddb/clients.conf` on both nodes so FreeRADIUS accepts packets from `radiusmon-application` and any external containers joined to `radius-service-net`:
 
@@ -34,7 +74,9 @@ client radius-service-net {
 }
 ```
 
-### 2. Connecting External Containers (`external: true`)
+---
+
+### 5. Connecting External Containers (`external: true`)
 
 To allow a container in another `docker-compose.yml` stack on the same host to authenticate against FreeRADIUS, attach it to the external `radius-service-net` network and target the container hostname (`RADIUS-EAP-IEEE8021X-1` on Node 1, or `RADIUS-EAP-IEEE8021X-2` on Node 2) on UDP port `1812`:
 
@@ -53,46 +95,6 @@ services:
       RADIUS_PORT: "1812"
 ```
 
-## Automated Redis Cluster Initialization
-
-To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot `redis-cluster-init` container.
-
-### How It Works
-
-1. **Wait for Nodes:** Polls both cluster nodes over mTLS (`ping`) until both endpoints respond.
-2. **Idempotent Cluster Creation:** Checks `cluster info` for `cluster_state:ok`. If the cluster is not yet initialized, it creates a 2-node primary cluster (`--cluster-replicas 0`). On subsequent stack restarts, it skips creation.
-3. **Health Verification:** Re-checks `cluster_state:ok` and exits with code `0` only when the cluster is healthy.
-4. **Ordered Startup:** FreeRADIUS (`radius-eap-ieee8021x`) uses `depends_on` with `condition: service_completed_successfully` on `redis-cluster-init`, preventing `rlm_redis` connection errors at boot.
-
-### Environment Variables
-
-Configure the cluster endpoints in your `.env` file (defaults shown below):
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `NODE_1_IP` | `192.168.10.11` | Host IP of Redis Node 1 |
-| `NODE_2_IP` | `192.168.10.12` | Host IP of Redis Node 2 |
-| `REDIS_CLUSTER_PORT` | `6379` | TLS port used for Redis client and cluster traffic |
-
-### Security Hardening
-
-The `redis-cluster-init` container mirrors the hardening profile of the Redis nodes:
-* **Non-root execution:** Runs as UID/GID `999:999` (`redis`).
-* **Privilege restrictions:** Drops all Linux capabilities (`cap_drop: [ALL]`) and sets `no-new-privileges:true`.
-* **Least-privilege secrets & certs:** Mounts only the required TLS certificates (`ca_chain.pem`, `server.pem`, `server.key`) as read-only and restricts `/run/secrets/redis_secret` to mode `0400`.
-
----
-
-### Native Redis Healthcheck & Startup Ordering
-
-Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `healthcheck` that verifies mTLS readiness by running `redis-cli --tls ... ping` every 10 seconds until it receives a `PONG` response.
-
-* **Ordered Initialization:** `redis-cluster-init` uses `depends_on` with `condition: service_healthy` so it waits until the local Redis TLS listener is actively responding before polling the peer node and running `--cluster create`.
-* **Full Startup Chain:**
-  1. `radius-sslcache-redis` starts and passes its mTLS `healthcheck` (`healthy`).
-  2. `redis-cluster-init` polls both nodes, verifies or creates the cluster, and exits (`service_completed_successfully`).
-  3. `radius-eap-ieee8021x` starts FreeRADIUS once the cluster is confirmed healthy.
-  4. `radiusmon-application` begins synthetic `eapol_test` health checks against FreeRADIUS.
 ---
 
 ## Repository Structure
@@ -139,7 +141,7 @@ Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `h
 
 ---
 
-## Redis Cluster DNS & TLS Requirements
+## Redis Cluster Requirements
 
 Unlike FreeRADIUS (which sits behind the Citrix NetScaler VIP), **the Redis Cluster must NOT be placed behind a load balancer**. Redis Cluster uses a client-side smart-routing protocol (`use_cluster_map = yes`) where FreeRADIUS discovers the cluster topology (`CLUSTER SLOTS`) on startup and connects directly to each node's announced IP (`--cluster-announce-ip`) to read and write session keys.
 
@@ -192,41 +194,9 @@ Because mutual TLS (`use_tls = yes` and `--tls-cluster yes`) validates both the 
   * `TLS Web Server Authentication` (`serverAuth`)
   * `TLS Web Client Authentication` (`clientAuth`)
 
-### 4. Verify DNS Resolution
-
-Confirm both IPs resolve on each host before starting the stack:
-
-```bash
-getent hosts redis-cluster.internal
-```
-
 ---
 
-## Load Balancer Configuration & TLS Requirements
-
-To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
-
-### General Load Balancer Prerequisites
-
-* **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
-* **Loadbalancer SNIP in `clients.conf`:** Add your Loadbalancer Subnet IP (SNIP) to `./raddb/clients.conf` - `client radius-eap-service` on both nodes so FreeRADIUS accepts proxied RADIUS requests from LB VIP Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)****
-* **Upstream radius-proxy SNIP in `clients.conf`:** Add your radius-proxy Real-IP (SIP) to `./raddb/clients.conf` - `client radius-upstream-proxy` on both nodes so FreeRADIUS accepts proxied RADIUS requests to upstream radius-proxy Real-IP as one radius client (source IP preservation)****
-* **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
-
----
-
-### Why Active / Passive with an Upstream EAP-TLS RADIUS Proxy?
-
-When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards **certificate-only EAP-TLS authentication** requests from a **single source IP** to the load balancer VIP (`192.168.10.100`), an **Active / Passive** topology is used for the following reasons:
-
-- **Single-IP Source Limitation:** Because all proxied EAP-TLS traffic originates from a single upstream proxy IP address, traditional source-IP load balancing routes 100% of traffic to a single backend anyway. Forcing active/active round-robin balancing across both nodes would split multi-packet EAP-TLS handshakes, causing authentication failures because active OpenSSL handshake state is held locally in RAM on the node that initiated the session.
-- **Sub-Handshake Persistence (`CALLING_STATION_ID`):** Even though traffic arrives from one proxy IP, the load balancer inspects the inner RADIUS `Calling-Station-Id` attribute (client MAC address). When Node 1 recovers and auto switch-back occurs (`-disablePrimaryOnDown DISABLED`), in-flight EAP-TLS certificate handshakes remain pinned to Node 2 until completion while new authentications route back to Node 1.
-- **Local Health Detection & Fast Failover:** Rather than relying on a remote upstream proxy to detect a down RADIUS server through packet timeouts, the local load balancer continuously probes both nodes via `radiusmon-python` (`:8082`). Failover to Node 2 happens locally and transparently before the upstream proxy times out.
-- **Instant TLS Session Resumption:** While Node 1 serves active EAP-TLS authentications, Node 2 continuously receives replicated `TLS-Session-Data` tickets over the mutual-TLS Redis Cluster. Upon failover, roaming clients forwarded by the upstream proxy seamlessly resume cached TLS sessions on Node 2 without performing a full certificate handshake.
-
----
-
-# Citrix ADC (NetScaler) RADIUS Load Balancing Configuration
+## Citrix ADC (NetScaler) RADIUS Load Balancing Configuration
 
 This document outlines the Citrix ADC (NetScaler) load-balancing setup for a two-node FreeRADIUS cluster handling **802.1X / EAP Authentication (UDP 1812)** and **Accounting (UDP 1813)** across both **Internal** and **DMZ** network segments.
 
