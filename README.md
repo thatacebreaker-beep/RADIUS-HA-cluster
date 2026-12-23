@@ -112,7 +112,7 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ---
 
-### 3. Native Redis Healthcheck & Startup Ordering
+### 3. Native Redis Healthcheck & Startup Ordering (docker compose)
 
 Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
 
