@@ -169,7 +169,7 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 ### General Load Balancer Prerequisites
 
 * **RADIUS VIP:** Reserve a Virtual IP address for your Network Access Servers (switches/APs) to target (e.g., `192.168.10.100`).
-* **Loadbalancer SNIP in `clients.conf`:** Add your Loadbalancer Subnet IP (SNIP) to `./raddb/clients.conf` on both nodes so FreeRADIUS accepts proxied RADIUS requests from LB VIP Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)****
+* **Loadbalancer SNIP in `clients.conf`:** Add your Loadbalancer Subnet IP (SNIP) to `./raddb/clients.conf` - `client radius-eap-service` on both nodes so FreeRADIUS accepts proxied RADIUS requests from LB VIP Physical/VLAN network (for Citrix NetScaler SNIP, switches, and APs)****
 * **Firewall Access:** Allow HTTP traffic (`8082/tcp`) from the NetScaler SNIP to both `192.168.10.11` and `192.168.10.12`.
 
 ---
