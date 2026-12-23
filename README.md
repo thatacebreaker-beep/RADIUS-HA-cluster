@@ -319,7 +319,7 @@ client radius-service-net {
     secret = <radius-monitoring-shared-secret>
 }
 
-## Upstream-Radius-Proxy (for Radius upstream-proxy))
+## Upstream-Radius-Proxy (for Radius upstream-proxy)
 client radius-upstream-proxy {
     ipaddr = 10.0.0.0/24
     shortname = radius-upstream-proxy
@@ -412,7 +412,7 @@ client radius-service-net {
     secret = <radius-monitoring-shared-secret>
 }
 
-## Upstream-Radius-Proxy (for Radius upstream-proxy))
+## Upstream-Radius-Proxy (for Radius upstream-proxy)
 client radius-upstream-proxy {
     ipaddr = 10.0.0.0/24
     shortname = radius-upstream-proxy
