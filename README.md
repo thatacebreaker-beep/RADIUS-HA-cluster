@@ -68,7 +68,7 @@ services:
 │   ├── redis_secret.txt
 │   └── radius_secret.txt
 ├── raddb/                       # FreeRADIUS configuration mounted read-only
-│   ├── clients.conf
+│   ├── clients.conf             # (Git-ignored) clients.conf secret file
 │   ├── mods-enabled/
 │   │   ├── cache_tls            # Redis Cluster TLS cache driver config
 │   │   └── eap                  # EAP-TLS config with external session cache
