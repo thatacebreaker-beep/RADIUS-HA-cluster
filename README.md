@@ -450,6 +450,19 @@ The `redis-cluster-init` container mirrors the hardening profile of the Redis no
 
 ---
 
+### Native Redis Healthcheck & Startup Ordering
+
+Each Redis node (`radius-sslcache-redis-1` / `-2`) includes a built-in Docker `healthcheck` that verifies mTLS readiness by running `redis-cli --tls ... ping` every 10 seconds until it receives a `PONG` response.
+
+* **Ordered Initialization:** `redis-cluster-init` uses `depends_on` with `condition: service_healthy` so it waits until the local Redis TLS listener is actively responding before polling the peer node and running `--cluster create`.
+* **Full Startup Chain:**
+  1. `radius-sslcache-redis` starts and passes its mTLS `healthcheck` (`healthy`).
+  2. `redis-cluster-init` polls both nodes, verifies or creates the cluster, and exits (`service_completed_successfully`).
+  3. `radius-eap-ieee8021x` starts FreeRADIUS once the cluster is confirmed healthy.
+  4. `radiusmon-application` begins synthetic `eapol_test` health checks against FreeRADIUS.
+
+---
+
 ## Security & Operational Notes
 
 * **Hardened Containers:** All services run as unprivileged users (`999` for Redis, `101` for FreeRADIUS, `10001` for `radiusmon`), with `read_only: true` root filesystems, `cap_drop: [ALL]`, `no-new-privileges:true`, and `0400` Docker secrets.
