@@ -169,7 +169,9 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ---
 
-## Architecture Diagram
+## Architecture Diagrams
+
+### 1. RADIUS Load Balancing & Synthetic Monitoring
 
 ```mermaid
 flowchart TB
@@ -181,22 +183,18 @@ flowchart TB
 
     subgraph N1["Primary Host (192.168.10.11)"]
         AUTH1["FreeRADIUS<br/>1812/1813 UDP"]
-        CACHE1["Redis Node 1<br/>6379/16379 TCP"]
         subgraph MON1["Internal Monitoring Bridge (172.30.10.0/24)"]
             APP1["Monitor App 1<br/>8082 TCP"]
         end
         APP1 -. "eapol_test" .-> AUTH1
-        AUTH1 <-->|"mTLS Cache"| CACHE1
     end
 
     subgraph N2["Backup Host (192.168.10.12)"]
         AUTH2["FreeRADIUS<br/>1812/1813 UDP"]
-        CACHE2["Redis Node 2<br/>6379/16379 TCP"]
         subgraph MON2["Internal Monitoring Bridge (172.30.10.0/24)"]
             APP2["Monitor App 2<br/>8082 TCP"]
         end
         APP2 -. "eapol_test" .-> AUTH2
-        AUTH2 <-->|"mTLS Cache"| CACHE2
     end
 
     VIP_IN -->|"Primary"| AUTH1
@@ -207,9 +205,36 @@ flowchart TB
 
     PROBE -->|"HTTP 200"| APP1
     PROBE -->|"HTTP 200"| APP2
-
-    CACHE1 <==>|"mTLS Sync"| CACHE2
 ```
+
+### 2. Mutual-TLS Redis Cluster (EAP-TLS Session Resumption)
+
+```mermaid
+flowchart LR
+    subgraph N1["Host 1 (192.168.10.11)"]
+        FR1["FreeRADIUS-1<br/>(rlm_redis)"]
+        INIT1["redis-cluster-init<br/>(One-Shot Bootstrap)"]
+        RD1["Redis Node 1<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
+    end
+
+    subgraph N2["Host 2 (192.168.10.12)"]
+        FR2["FreeRADIUS-2<br/>(rlm_redis)"]
+        INIT2["redis-cluster-init<br/>(One-Shot Bootstrap)"]
+        RD2["Redis Node 2<br/>6379/tcp (Client)<br/>16379/tcp (Cluster Bus)"]
+    end
+
+    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
+    FR1 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
+
+    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD1
+    FR2 <-->|"Direct Slot Routing<br/>(mTLS :6379)"| RD2
+
+    RD1 <==>|"Cluster Bus & Sync<br/>(mTLS :16379)"| RD2
+
+    INIT1 -. "CLUSTER CREATE / CHECK" .-> RD1
+    INIT2 -. "CLUSTER CREATE / CHECK" .-> RD2
+```
+
 
 
 ---
