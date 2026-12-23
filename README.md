@@ -60,6 +60,9 @@ To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts cac
 ```yaml
 services:
   radius-sslcache-redis-1:
+    ...
+    <your-compose>
+    ...
     healthcheck:
       test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key --no-auth-warning -a $$(cat /run/secrets/redis_secret) -p $${REDIS_PORT} ping | grep -q PONG"]
       interval: 10s
@@ -67,6 +70,9 @@ services:
       retries: 5
 
   redis-cluster-init:
+    ...
+    <your-compose>
+    ...  
     depends_on:
       - radius-sslcache-redis-1
     entrypoint: ["sh", "-c"]
@@ -82,11 +88,17 @@ services:
         condition: service_healthy
 
   radius-eap-ieee8021x-1:
+    ...
+    <your-compose>
+    ...  
     depends_on:
       redis-cluster-init:
         condition: service_completed_successfully
 
   radiusmon-application-1:
+    ...
+    <your-compose>
+    ...  
     depends_on:
       - radius-eap-ieee8021x-1
 ```
