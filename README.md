@@ -124,12 +124,12 @@ dns:
 
 ### 2. Pre-Configured `extra_hosts` (Optional Internal DNS)
 
-Both `docker-compose-node1.yml` and `docker-compose-node2.yml` by default include an `extra_hosts` block inside the `RADIUS-EAP-IEEE8021X` service that maps `redis-cluster.internal` directly to both node IPs inside the container's `/etc/hosts`:
+Both `docker-compose-node1.yml` and `docker-compose-node2.yml` by default exnclude an `extra_hosts` block inside the `RADIUS-EAP-IEEE8021X` service that maps `redis-cluster.internal` directly to both node IPs inside the container's `/etc/hosts`:
 
 ```yaml
-extra_hosts:
-  - "redis-cluster.internal:192.168.10.11"
-  - "redis-cluster.internal:192.168.10.12"
+# extra_hosts:
+  # - "redis-cluster.internal:192.168.10.11"
+  # - "redis-cluster.internal:192.168.10.12"
 ```
 
 * **Zero External DNS Dependency:** Because these static entries are injected at container startup, configuring round-robin `A` records in your internal DNS server or editing `/etc/hosts` on the Docker hosts is **optional**.
