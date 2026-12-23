@@ -55,7 +55,7 @@ services:
 
 ### 3. Automated Redis Cluster Initialization (docker compose)
 
-To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a hardened, one-shot redis-cluster-init container.
+To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a one-shot redis-cluster-init container.
 
 ```yaml
 services:
