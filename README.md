@@ -4,7 +4,7 @@ A hardened, two-node High-Availability (HA) Docker Compose deployment for **[tha
 
 ### Example Usage (Active / Passive Load Balancing)
 
-This stack is designed for an active/passive load-balancing topology where **Node 1** and **Node 2** remain online continuously and replicate EAP-TLS session tickets (`TLS-Session-Data`) across the mutual-TLS Redis Cluster. All network infrastructure—such as managed switches, Wi-Fi access points, and upstream RADIUS proxies—points exclusively to the load balancer Virtual IP (`10.0.0.100`). Under normal operation, all 802.1X authentication traffic routes to **Node 1**. If Node 1 fails its synthetic `radiusmon-python` HTTP health check, the load balancer automatically fails over to **Node 2**, allowing clients to seamlessly resume cached TLS sessions without re-authenticating from scratch.
+This stack is designed for an active/passive load-balancing topology where **Node 1** and **Node 2** remain online continuously and replicate EAP-TLS session tickets (`TLS-Session-Data`) across the mutual-TLS Redis Cluster. All network infrastructure—such as managed switches, Wi-Fi access points, and upstream RADIUS proxies—points exclusively to the load balancer Virtual IP (`192.168.10.100`). Under normal operation, all 802.1X authentication traffic routes to **Node 1**. If Node 1 fails its synthetic `radiusmon-python` HTTP health check, the load balancer automatically fails over to **Node 2**, allowing clients to seamlessly resume cached TLS sessions without re-authenticating from scratch.
 
 ---
 
@@ -225,7 +225,7 @@ bind service SVC_RADIUS-EAP-IEEE8021X-2_1813 -monitorName radiusmon-application-
 add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 RADIUS 0.0.0.0 0
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 SVC_RADIUS-EAP-IEEE8021X-2_1812
 
-add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 RADIUS 10.0.0.100 1812
+add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 RADIUS 192.168.10.100 1812
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 SVC_RADIUS-EAP-IEEE8021X-1_1812
 set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
@@ -233,7 +233,7 @@ set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 -backupVServer VS_RADIUS-EAP-IEEE8
 add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 RADIUS 0.0.0.0 0
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 SVC_RADIUS-EAP-IEEE8021X-2_1813
 
-add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 RADIUS 10.0.0.100 1813
+add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 RADIUS 192.168.10.100 1813
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 SVC_RADIUS-EAP-IEEE8021X-1_1813
 set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
