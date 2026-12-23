@@ -174,6 +174,21 @@ To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node
 
 ---
 
+### Why Active / Passive with an Upstream RADIUS Proxy?
+
+When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards authentication requests from a **single source IP** to the load balancer VIP (`192.168.10.100`), an **Active / Passive** topology is used for the following reasons:
+
+- **Single-IP Source Limitation:** Because all proxied traffic originates from a single upstream proxy IP address, traditional source-IP load balancing routes 100% of traffic to a single backend anyway. Forcing active/active round-robin balancing across both nodes would split multi-packet EAP-TLS handshakes, causing authentication failures because active OpenSSL handshake state is held locally in RAM on the node that initiated the session.
+- **Sub-Handshake Persistence (`CALLING_STATION_ID`):** Even though traffic arrives from one proxy IP, the load balancer inspects the inner RADIUS `Calling-Station-Id` attribute (client MAC address). When Node 1 recovers and auto switch-back occurs (`-disablePrimaryOnDown DISABLED`), in-flight EAP handshakes remain pinned to Node 2 until completion while new authentications route back to Node 1.
+- **Local Health Detection & Fast Failover:** Rather than relying on a remote upstream proxy to detect a down RADIUS server through packet timeouts, the local load balancer continuously probes both nodes via `radiusmon-python` (`:8082`). Failover to Node 2 happens locally and transparently before the upstream proxy times out.
+- **Instant TLS Session Resumption:** While Node 1 serves active traffic, Node 2 continuously receives replicated `TLS-Session-Data` tickets over the mutual-TLS Redis Cluster. Upon failover, roaming clients forwarded by the upstream proxy seamlessly resume cached TLS sessions on Node 2 without performing a full certificate handshake.
+
+> **Note on `clients.conf` with Upstream Proxies:**
+> - **SNIP (Source NAT):** If your load balancer translates source addresses to its local SNIP, the default `192.168.10.0/24` entry in `./raddb/clients.conf` is sufficient.
+> - **USIP (Use Source IP):** If your load balancer preserves the original client IP, you must also add the upstream RADIUS proxy's IP address to `./raddb/clients.conf` on both Node 1 and Node 2.
+
+---
+
 ## Load Balancer Example: Citrix NetScaler / ADC
 
 ### 1. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back) 
