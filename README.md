@@ -162,7 +162,7 @@ getent hosts redis-cluster.internal
 
 ---
 
-## Eaxample Load Balancer Configuration & TLS Requirements (Citrix NetScaler / ADC)
+## Load Balancer Configuration & TLS Requirements (Citrix NetScaler / ADC Example)
 
 To distribute IEEE 802.1X traffic across **Node 1 (`192.168.10.11`)** and **Node 2 (`192.168.10.12`)** with automatic failover, auto switch-back, and synthetic health monitoring via `radiusmon-application` (`:8082`), apply the following CLI configuration on your Citrix NetScaler.
 
