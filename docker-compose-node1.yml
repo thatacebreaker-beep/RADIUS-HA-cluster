@@ -101,6 +101,9 @@ services:
         $$TLS -h "$$NODE_1_IP" -p "$$REDIS_PORT" cluster info | grep -q "cluster_state:ok" || \
           $$TLS --cluster create "$$NODE_1_IP:$$REDIS_PORT" "$$NODE_2_IP:$$REDIS_PORT" --cluster-replicas 0 --cluster-yes
         $$TLS -h "$$NODE_1_IP" -p "$$REDIS_PORT" cluster info | grep -q "cluster_state:ok"
+    depends_on:
+      radius-sslcache-redis-1:
+        condition: service_healthy
 
   radius-eap-ieee8021x-1:
     build:
