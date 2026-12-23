@@ -18,11 +18,11 @@ This stack is designed for an active/passive load-balancing topology where Node 
 
 ---
 
-## Internal stack used Client monitoring Network (radius-service-net)
+### 1. Internal stack used Client monitoring Network (radius-service-net)
 
 Each node creates an isolated custom Docker bridge network named radius-service-net (172.30.10.0/24) attached to RADIUS-EAP-IEEE8021X and radiusmon-application. This allows internal synthetic health checks and separate Docker Compose stacks on the same host to send RADIUS requests directly over the internal bridge without traversing the host LAN interface.
 
-### 1. Required clients.conf Entry
+#### Required clients.conf Entry
 
 Ensure the 172.30.10.0/24 subnet is registered in ./raddb/clients.conf on both nodes so FreeRADIUS accepts packets from radiusmon-application and any external containers joined to radius-service-net:
 
@@ -93,8 +93,6 @@ services:
       - radius-eap-ieee8021x-1
 ```
 
-### 
-
 #### How It Works
 
 1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
@@ -111,14 +109,6 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 | `NODE_1_IP`          | `192.168.10.11` | Host IP of Redis Node 1                            |
 | `NODE_2_IP`          | `192.168.10.12` | Host IP of Redis Node 2                            |
 | `REDIS_CLUSTER_PORT` | `6379`          | TLS port used for Redis client and cluster traffic |
-
-#### Security Hardening container
-
-The redis-cluster-init container mirrors the hardening profile of the Redis nodes:
-
-* Non-root execution: Runs as UID/GID 999:999 (redis).
-* Privilege restrictions: Drops all Linux capabilities (cap_drop: \[ALL\]) and sets no-new-privileges:true.
-* Least-privilege secrets & certs: Mounts only the required TLS certificates (ca_chain.pem, server.pem, server.key) as read-only and restricts /run/secrets/redis_secret to mode 0400.
 
 ---
 
@@ -273,7 +263,7 @@ This document outlines the Citrix ADC (NetScaler) load-balancing setup for a two
 
 ---
 
-## 1. Architecture Overview
+## Architecture Overview
 
 | Component                    | Internal VIP                  | DMZ VIP                         | Purpose                                    |
 |------------------------------|-------------------------------|---------------------------------|--------------------------------------------|
@@ -285,24 +275,24 @@ This document outlines the Citrix ADC (NetScaler) load-balancing setup for a two
 
 ---
 
-## 2. Key Design Mechanisms
+### Key Design Mechanisms
 
-### Active / Backup Failover & Auto Switch-Back
+#### Active / Backup Failover & Auto Switch-Back
 
 * Active-Standby Model: Each Virtual Server binds directly to Node 1 (192.168.10.11) as the primary backend and points to a non-addressable (0.0.0.0:0) backup Virtual Server bound to Node 2 (192.168.10.12).
 * Automatic Recovery (-disablePrimaryOnDown DISABLED): Traffic fails over to Node 2 only if Node 1 goes down. Once Node 1 recovers and passes health checks, traffic automatically switches back to Node 1.
 
-### EAP Session Stickiness (CALLING_STATION_ID)
+#### EAP Session Stickiness (CALLING_STATION_ID)
 
 * Persistence: Configured with -persistenceType CALLING_STATION_ID -timeout 2.
 * Why it matters: 802.1X / EAP authentication requires multiple back-and-forth UDP round-trips (Access-Request / Access-Challenge) to complete a single TLS/EAP handshake. Binding persistence to RADIUS Attribute 31 (Calling-Station-Id, the supplicant's MAC address) ensures all packets for an authentication session hit the same FreeRADIUS container for 2 minutes.
 
-### Application-Layer Health Monitoring
+#### Application-Layer Health Monitoring
 
 * HTTP Health Checks: Monitors radiusmon-application-1 and radiusmon-application-2 send an HTTP GET / request to port 8082 on each backend node every 30 seconds with a 6-second response timeout, expecting an HTTP 200 OK.
 * Proactive Removal: If the sidecar/management health endpoint on port 8082 fails, both the 1812 and 1813 services on that node are marked DOWN immediately.
 
-### Split Source IP Handling (USIP)
+#### Split Source IP Handling (USIP)
 
 Because Citrix ADC configures Use Source IP (USIP) at the Service level rather than the Virtual Server level, two sets of services point to the same backend containers:
 
@@ -311,9 +301,7 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 
 ---
 
----
-
-## 4. NetScaler CLI Configuration
+## NetScaler CLI Configuration
 
 ```text
 # 1. Create HTTP Monitors Matching radiusmon-application-1 & -2 (Port 8082, GET /)
