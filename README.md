@@ -133,6 +133,55 @@ services:
       - radius-eap-ieee8021x-1
 ```
 
+## Architecture Diagram
+
+#### Diagram
+
+```mermaid
+flowchart TB
+    subgraph Clients["RADIUS Clients & Network Infrastructure"]
+        INT_NAS["Internal Switches / APs / Proxy"]
+        DMZ_NAS["DMZ Access Points / NAS"]
+    end
+
+    subgraph NS["Citrix ADC (NetScaler)"]
+        INT_VIP["Internal VIP<br/>192.168.10.100:1812-1813<br/>SNIP Mode (-usip NO)"]
+        DMZ_VIP["DMZ VIP<br/>10.20.30.100:1812-1813<br/>USIP Mode (-usip YES)"]
+        MON_PROBE["HTTP Health Monitors<br/>GET / :8082"]
+    end
+
+    subgraph N1["Node 1 (Primary - 192.168.10.11)"]
+        FR1["FreeRADIUS<br/>1812/udp, 1813/udp"]
+        RM1["Synthetic Monitor<br/>8082/tcp"]
+        RD1["Redis Cluster Node 1<br/>6379/tcp, 16379/tcp"]
+        RM1 -. "eapol_test<br/>172.30.10.0/24" .-> FR1
+        FR1 <-->|"mTLS Session Cache"| RD1
+    end
+
+    subgraph N2["Node 2 (Backup - 192.168.10.12)"]
+        FR2["FreeRADIUS<br/>1812/udp, 1813/udp"]
+        RM2["Synthetic Monitor<br/>8082/tcp"]
+        RD2["Redis Cluster Node 2<br/>6379/tcp, 16379/tcp"]
+        RM2 -. "eapol_test<br/>172.30.10.0/24" .-> FR2
+        FR2 <-->|"mTLS Session Cache"| RD2
+    end
+
+    INT_NAS --> INT_VIP
+    DMZ_NAS --> DMZ_VIP
+
+    INT_VIP -->|"Primary (SNIP)"| FR1
+    INT_VIP -. "Failover" .-> FR2
+
+    DMZ_VIP -->|"Primary (Client IP)"| FR1
+    DMZ_VIP -. "Failover" .-> FR2
+
+    MON_PROBE -->|"HTTP 200"| RM1
+    MON_PROBE -->|"HTTP 200"| RM2
+
+    RD1 <==>|"mTLS Cluster Sync"| RD2
+```
+
+
 #### How It Works
 
 1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
