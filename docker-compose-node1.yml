@@ -59,6 +59,7 @@ services:
       --tls-cluster yes --tls-replication yes
       --cluster-enabled yes --cluster-config-file /data/nodes.conf --cluster-node-timeout 5000
       --cluster-announce-ip "$${REDIS_ANNOUNCE_IP}" --cluster-announce-port "$${REDIS_PORT}" --cluster-announce-bus-port 16379
+      --cluster-require-full-coverage no
       --requirepass "$${REDIS_PASS}" --masterauth "$${REDIS_PASS}"'
     healthcheck:
       test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca_chain.pem --cert /tls/server.pem --key /tls/server.key --no-auth-warning -a $$(cat /run/secrets/redis_secret) -p $${REDIS_PORT} ping | grep -q PONG"]
