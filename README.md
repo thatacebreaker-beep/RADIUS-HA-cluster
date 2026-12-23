@@ -8,6 +8,36 @@ This stack is designed for an active/passive load-balancing topology where Node 
 
 ---
 
+# Repository Structure
+
+```text
+/RADIUS-HA-cluster
+├── certs/                       # (Git-ignored) PKI files & Docker secret files
+│   ├── ca_chain.pem
+│   ├── server.pem
+│   ├── server.key
+│   ├── client.pem
+│   ├── client.key
+│   ├── redis_secret.txt
+│   └── radius_secret.txt
+├── raddb/                       # FreeRADIUS configuration mounted read-only
+│   ├── clients.conf             # (Git-ignored) clients.conf secret file
+│   ├── mods-enabled/
+│   │   ├── cache_tls            # Redis Cluster TLS cache driver config
+│   │   └── eap                  # EAP-TLS config with external session cache
+│   └── sites-enabled/
+│       └── default              # Virtual server calling cache_tls on session load/store
+├── radiusmon-python/            # Synthetic monitoring application files
+│   ├── dockerfile
+│   └── eapol_conf
+├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
+├── docker-compose-node1.yml     # Stack definition for Node 1
+├── docker-compose-node2.yml     # Stack definition for Node 2
+└── .env                         # (Git-ignored) Node-specific environment variables
+```
+
+---
+
 ## Architecture Overview
 
 | Service           | Node 1 (`192.168.10.11`)  | Node 2 (`192.168.10.12`)  | Purpose                                                                       |
@@ -139,37 +169,7 @@ Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker health
 
 ---
 
-# Repository Structure
-
-```text
-/RADIUS-HA-cluster
-├── certs/                       # (Git-ignored) PKI files & Docker secret files
-│   ├── ca_chain.pem
-│   ├── server.pem
-│   ├── server.key
-│   ├── client.pem
-│   ├── client.key
-│   ├── redis_secret.txt
-│   └── radius_secret.txt
-├── raddb/                       # FreeRADIUS configuration mounted read-only
-│   ├── clients.conf             # (Git-ignored) clients.conf secret file
-│   ├── mods-enabled/
-│   │   ├── cache_tls            # Redis Cluster TLS cache driver config
-│   │   └── eap                  # EAP-TLS config with external session cache
-│   └── sites-enabled/
-│       └── default              # Virtual server calling cache_tls on session load/store
-├── radiusmon-python/            # Synthetic monitoring application files
-│   ├── dockerfile
-│   └── eapol_conf
-├── Dockerfile                   # Custom FreeRADIUS image with freeradius-redis installed
-├── docker-compose-node1.yml     # Stack definition for Node 1
-├── docker-compose-node2.yml     # Stack definition for Node 2
-└── .env                         # (Git-ignored) Node-specific environment variables
-```
-
----
-
-## General Prerequisites
+# General Prerequisites
 
 * Two Docker Hosts running Docker Engine & Docker Compose v2+ (e.g., 192.168.10.11 and 192.168.10.12).
 * Shared DNS Record: Round-robin A record for redis-cluster.internal resolving to both 192.168.10.11 and 192.168.10.12.
