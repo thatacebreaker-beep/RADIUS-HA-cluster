@@ -308,9 +308,7 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ---
 
-# Deployment Instructions
-
-## General Prerequisites
+# Deployment Prerequisites
 
 - Two Docker Hosts running Docker Engine & Docker Compose v2+ (e.g., 192.168.10.11 and 192.168.10.12).
 - Shared DNS Record: Round-robin A record for redis-cluster.internal resolving to both 192.168.10.11 and 192.168.10.12.
@@ -491,6 +489,8 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 ### 
 
 ---
+
+# Deployment Instructions
 
 ## Step 1: NetScaler CLI Configuration
 
