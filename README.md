@@ -114,8 +114,9 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 Each Redis node (radius-sslcache-redis-1 / -2) includes a built-in Docker healthcheck that verifies mTLS readiness by running redis-cli --tls ... ping every 10 seconds until it receives a PONG response.
 
-* Ordered Initialization: redis-cluster-init uses depends_on with condition: service_healthy so it waits until the local Redis TLS listener is actively responding before polling the peer node and running --cluster create.
-* Full Startup Chain:
+#### Ordered Initialization
+  1. redis-cluster-init uses depends_on with condition: service_healthy so it waits until the local Redis TLS listener is actively responding before polling the peer node and running --cluster create.
+#### Full Startup Chain:
   1. radius-sslcache-redis starts and passes its mTLS healthcheck (healthy).
   2. redis-cluster-init polls both nodes, verifies or creates the cluster, and exits (service_completed_successfully).
   3. radius-eap-ieee8021x starts FreeRADIUS once the cluster is confirmed healthy.
