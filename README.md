@@ -186,18 +186,57 @@ When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards *
 
 ---
 
-### Load Balancer Example: Citrix NetScaler / ADC
+# Citrix ADC (NetScaler) RADIUS Load Balancing Configuration
 
-### Source IP Preservation (`-usip YES`) & Routing Requirements
-
-Because `-usip YES` is enabled on the NetScaler backend services, packets arrive at FreeRADIUS with the original source IP of the upstream RADIUS proxy (or NAS) intact:
-
-- **Return Traffic Routing:** Both Docker hosts (`192.168.10.11` and `192.168.10.12`) **must** route return traffic for the upstream proxy back through the NetScaler SNIP (via default gateway, static route, or NetScaler MAC-Based Forwarding). If return packets bypass the NetScaler, the upstream proxy will drop them because the source IP will be `.11`/`.12` instead of the VIP (`192.168.10.100`).
-- **FreeRADIUS `clients.conf`:** Add the real IP address of the upstream RADIUS proxy (client radius-upstream-proxy) to `./raddb/clients.conf` on **both** Node 1 and Node 2, as FreeRADIUS sees the original client IP rather than the NetScaler SNIP.
+This document outlines the Citrix ADC (NetScaler) load-balancing setup for a two-node FreeRADIUS cluster handling **802.1X / EAP Authentication (UDP 1812)** and **Accounting (UDP 1813)** across both **Internal** and **DMZ** network segments.
 
 ---
 
-### 1. NetScaler CLI Configuration (Active / Passive with Auto Switch-Back) 
+## 1. Architecture Overview
+
+| Component | Internal VIP | DMZ VIP | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Virtual IP (VIP)** | `192.168.10.100` | `10.20.30.100` *(Placeholder)* | Client-facing RADIUS endpoints |
+| **Ports & Protocol** | `1812` (Auth) / `1813` (Acct) | `1812` (Auth) / `1813` (Acct) | Standard RADIUS UDP services |
+| **Backend Node 1 (Primary)** | `192.168.10.11` | `192.168.10.11` | `RADIUS-EAP-IEEE8021X-1` |
+| **Backend Node 2 (Backup)** | `192.168.10.12` | `192.168.10.12` | `RADIUS-EAP-IEEE8021X-2` |
+| **Source IP Behavior** | **SNIP (`-usip NO`)** | **Client IP (`-usip YES`)** | Preserves real NAS/client IPs for DMZ only |
+
+---
+
+## 2. Key Design Mechanisms
+
+### Active / Backup Failover & Auto Switch-Back
+* **Active-Standby Model:** Each Virtual Server binds directly to **Node 1** (`192.168.10.11`) as the primary backend and points to a non-addressable (`0.0.0.0:0`) backup Virtual Server bound to **Node 2** (`192.168.10.12`).
+* **Automatic Recovery (`-disablePrimaryOnDown DISABLED`):** Traffic fails over to Node 2 only if Node 1 goes down. Once Node 1 recovers and passes health checks, traffic automatically switches back to Node 1.
+
+### EAP Session Stickiness (`CALLING_STATION_ID`)
+* **Persistence:** Configured with `-persistenceType CALLING_STATION_ID -timeout 2`.
+* **Why it matters:** 802.1X / EAP authentication requires multiple back-and-forth UDP round-trips (Access-Request / Access-Challenge) to complete a single TLS/EAP handshake. Binding persistence to RADIUS Attribute 31 (`Calling-Station-Id`, the supplicant's MAC address) ensures all packets for an authentication session hit the same FreeRADIUS container for 2 minutes.
+
+### Application-Layer Health Monitoring
+* **HTTP Health Checks:** Monitors `radiusmon-application-1` and `radiusmon-application-2` send an HTTP `GET /` request to port `8082` on each backend node every **30 seconds** with a **6-second** response timeout, expecting an `HTTP 200 OK`.
+* **Proactive Removal:** If the sidecar/management health endpoint on port `8082` fails, both the `1812` and `1813` services on that node are marked `DOWN` immediately.
+
+### Split Source IP Handling (`USIP`)
+Because Citrix ADC configures **Use Source IP (`USIP`)** at the **Service** level rather than the Virtual Server level, two sets of services point to the same backend containers:
+1. **Internal Services (`SVC_RADIUS-*`, `-usip NO`):** The NetScaler replaces the client IP with its own Subnet IP (SNIP). Return traffic routes naturally back to the NetScaler without special routing rules on the backend.
+2. **DMZ Services (`SVC_DMZ_RADIUS-*`, `-usip YES`):** The NetScaler preserves the original DMZ NAS/Access Point IP address so FreeRADIUS can identify individual DMZ network devices.
+
+---
+
+## 3. Prerequisites & Operational Notes
+
+* **FreeRADIUS `clients.conf`:**
+  * **Internal NAS devices:** Only the **NetScaler SNIP** (`192.168.10.x`) needs to be registered as a RADIUS client.
+  * **DMZ NAS devices:** Every individual DMZ NAS/Access Point IP (or the DMZ CIDR block) must be explicitly registered in `clients.conf` because `USIP` exposes their real source IPs.
+* **Return Routing for DMZ (`USIP` Requirement):**
+  * Because `192.168.10.11` and `192.168.10.12` receive packets directly from DMZ client IPs, the FreeRADIUS hosts **must** route return traffic for the DMZ subnet back through the **NetScaler internal SNIP** as the next-hop gateway. Direct return routing will bypass the NetScaler and break UDP state tracking (asymmetric routing).
+* **IP Placeholder:** Update `10.20.30.100` in sections 6 & 7 below with your actual DMZ Virtual IP before applying.
+
+---
+
+## 4. NetScaler CLI Configuration
 
 ```text
 # 1. Create HTTP Monitors Matching radiusmon-application-1 & -2 (Port 8082, GET /)
@@ -208,21 +247,33 @@ add lb monitor radiusmon-application-2 HTTP -respCode 200 -httpRequest "GET /" -
 add server RADIUS-EAP-IEEE8021X-1 192.168.10.11
 add server RADIUS-EAP-IEEE8021X-2 192.168.10.12
 
-# 3. Create Node 1 (Primary) Services with USIP Enabled and Bind Monitor
-add service SVC_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812 -usip YES
+# 3. INTERNAL Services (USIP Disabled - uses NetScaler SNIP)
+add service SVC_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812 -usip NO
 bind service SVC_RADIUS-EAP-IEEE8021X-1_1812 -monitorName radiusmon-application-1
 
-add service SVC_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813 -usip YES
+add service SVC_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813 -usip NO
 bind service SVC_RADIUS-EAP-IEEE8021X-1_1813 -monitorName radiusmon-application-1
 
-# 4. Create Node 2 (Secondary/Backup) Services with USIP Enabled and Bind Monitor
-add service SVC_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812 -usip YES
+add service SVC_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812 -usip NO
 bind service SVC_RADIUS-EAP-IEEE8021X-2_1812 -monitorName radiusmon-application-2
 
-add service SVC_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813 -usip YES
+add service SVC_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813 -usip NO
 bind service SVC_RADIUS-EAP-IEEE8021X-2_1813 -monitorName radiusmon-application-2
 
-# 5. Create Active & Backup Virtual Servers (Auth 1812) with Auto Switch-Back & EAP Stickiness
+# 4. DMZ Services (USIP Enabled - preserves client/NAS Source IP)
+add service SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1812 RADIUS-EAP-IEEE8021X-1 RADIUS 1812 -usip YES
+bind service SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1812 -monitorName radiusmon-application-1
+
+add service SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1813 RADIUS-EAP-IEEE8021X-1 RADIUS 1813 -usip YES
+bind service SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1813 -monitorName radiusmon-application-1
+
+add service SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1812 RADIUS-EAP-IEEE8021X-2 RADIUS 1812 -usip YES
+bind service SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1812 -monitorName radiusmon-application-2
+
+add service SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1813 RADIUS-EAP-IEEE8021X-2 RADIUS 1813 -usip YES
+bind service SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1813 -monitorName radiusmon-application-2
+
+# 5. INTERNAL Virtual Servers (Auth 1812 & Acct 1813)
 add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 RADIUS 0.0.0.0 0
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1812 SVC_RADIUS-EAP-IEEE8021X-2_1812
 
@@ -230,7 +281,6 @@ add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 RADIUS 192.168.10.100 1812
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 SVC_RADIUS-EAP-IEEE8021X-1_1812
 set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1812 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
-# 6. Create Active & Backup Virtual Servers (Acct 1813) with Auto Switch-Back
 add lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 RADIUS 0.0.0.0 0
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-2_1813 SVC_RADIUS-EAP-IEEE8021X-2_1813
 
@@ -238,9 +288,25 @@ add lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 RADIUS 192.168.10.100 1813
 bind lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 SVC_RADIUS-EAP-IEEE8021X-1_1813
 set lb vserver VS_RADIUS-EAP-IEEE8021X-1_1813 -backupVServer VS_RADIUS-EAP-IEEE8021X-2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
 
+# 6. DMZ Virtual Servers (Auth 1812 & Acct 1813) - Replace 10.20.30.100 with your DMZ VIP
+add lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-2_1812 RADIUS 0.0.0.0 0
+bind lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-2_1812 SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1812
+
+add lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1812 RADIUS 10.20.30.100 1812
+bind lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1812 SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1812
+set lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1812 -backupVServer VS_DMZ_RADIUS-EAP-IEEE8021X-2_1812 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+
+add lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-2_1813 RADIUS 0.0.0.0 0
+bind lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-2_1813 SVC_DMZ_RADIUS-EAP-IEEE8021X-2_1813
+
+add lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1813 RADIUS 10.20.30.100 1813
+bind lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1813 SVC_DMZ_RADIUS-EAP-IEEE8021X-1_1813
+set lb vserver VS_DMZ_RADIUS-EAP-IEEE8021X-1_1813 -backupVServer VS_DMZ_RADIUS-EAP-IEEE8021X-2_1813 -disablePrimaryOnDown DISABLED -persistenceType CALLING_STATION_ID -timeout 2
+
 # 7. Save Running Config
 save ns config
 ```
+
 
 ---
 
