@@ -306,6 +306,12 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 
 ---
 
+
+
+
+
+
+---
 # Deployment Prerequisites
 
 - Two Docker Hosts running Docker Engine & Docker Compose v2+ (e.g., 192.168.10.11 and 192.168.10.12).
@@ -471,6 +477,13 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 
 1. Internal Services (SVC_RADIUS-\*, -usip NO): The NetScaler replaces the client IP with its own Subnet IP (SNIP). Return traffic routes naturally back to the NetScaler without special routing rules on the backend.
 2. DMZ Services (SVC_DMZ_RADIUS-\*, -usip YES): The NetScaler preserves the original DMZ NAS/Access Point IP address so FreeRADIUS can identify individual DMZ network devices.
+
+---
+
+
+
+
+
 
 ---
 
