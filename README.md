@@ -305,13 +305,13 @@ Configure the cluster endpoints in your .env file (defaults shown below):
 | `REDIS_CLUSTER_PORT` | `6379`          | TLS port used for Redis client and cluster traffic |
 
 ---
+```text
 
 
 
-
-
-
+```
 ---
+
 # Deployment Prerequisites
 
 - Two Docker Hosts running Docker Engine & Docker Compose v2+ (e.g., 192.168.10.11 and 192.168.10.12).
@@ -479,12 +479,11 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 2. DMZ Services (SVC_DMZ_RADIUS-\*, -usip YES): The NetScaler preserves the original DMZ NAS/Access Point IP address so FreeRADIUS can identify individual DMZ network devices.
 
 ---
+```text
 
 
 
-
-
-
+```
 ---
 
 # Deployment Instructions
