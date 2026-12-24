@@ -285,25 +285,6 @@ services:
       - radius-eap-ieee8021x-1
 ```
 
-##### How It Works
-
-1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
-2. Idempotent Cluster Creation: Checks cluster info for cluster_state:ok. If the cluster is not yet initialized, it creates a 2-node primary cluster (--cluster-replicas 0). On subsequent stack restarts, it skips creation.
-3. Health Verification: Re-checks cluster_state:ok and exits with code 0 only when the cluster is healthy.
-4. Ordered Startup: FreeRADIUS (radius-eap-ieee8021x) uses depends_on with condition: service_completed_successfully on redis-cluster-init, preventing rlm_redis connection errors at boot.
-
----
-
-##### Environment Variables
-
-Configure the cluster endpoints in your .env file (defaults shown below):
-
-| Variable             | Default         | Description                                        |
-|----------------------|-----------------|----------------------------------------------------|
-| `NODE_1_IP`          | `192.168.10.11` | Host IP of Redis Node 1                            |
-| `NODE_2_IP`          | `192.168.10.12` | Host IP of Redis Node 2                            |
-| `REDIS_CLUSTER_PORT` | `6379`          | TLS port used for Redis client and cluster traffic |
-
 ---
 ```text
 
