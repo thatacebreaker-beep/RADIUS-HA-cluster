@@ -121,7 +121,7 @@ flowchart LR
 
 # 
 
-### 1. Internal stack used Client monitoring Network (radius-service-net)
+### Internal stack used Client monitoring Network (radius-service-net)
 
 Each node creates an isolated custom Docker bridge network named radius-service-net (172.30.10.0/24) attached to RADIUS-EAP-IEEE8021X and radiusmon-application. This allows internal synthetic health checks and separate Docker Compose stacks on the same host to send RADIUS requests directly over the internal bridge without traversing the host LAN interface.
 
@@ -137,7 +137,7 @@ client radius-service-net {
 }
 ```
 
-#### RADIUS Load Balancing & Synthetic Monitoring
+### RADIUS Load Balancing & Synthetic Monitoring
 
 ```mermaid
 flowchart TB
@@ -173,9 +173,7 @@ flowchart TB
     PROBE -->|"HTTP 200"| APP2
 ```
 
-#### 
-
-### 2. Connecting other External radius or monitoring Containers (external: true)
+### Connecting other External radius or monitoring Containers (external: true)
 
 To allow a container in another docker-compose.yml stack on the same host to authenticate against FreeRADIUS, attach it to the external radius-service-net network and target the container hostname (RADIUS-EAP-IEEE8021X-1 on Node 1, or RADIUS-EAP-IEEE8021X-2 on Node 2) on UDP port 1812:
 
@@ -194,7 +192,7 @@ services:
       RADIUS_PORT: "1812"
 ```
 
-### 3. Automated Stack & Redis Cluster Initialization (docker compose)
+### Automated Stack & Redis Cluster Initialization (docker compose)
 
 To ensure the TLS-encrypted Redis cluster is active before FreeRADIUS starts caching EAP-TLS sessions, the stack uses a one-shot redis-cluster-init container.
 
@@ -287,7 +285,7 @@ services:
       - radius-eap-ieee8021x-1
 ```
 
-#### How It Works
+##### How It Works
 
 1. Wait for Nodes: Polls both cluster nodes over mTLS (ping) until both endpoints respond.
 2. Idempotent Cluster Creation: Checks cluster info for cluster_state:ok. If the cluster is not yet initialized, it creates a 2-node primary cluster (--cluster-replicas 0). On subsequent stack restarts, it skips creation.
@@ -296,7 +294,7 @@ services:
 
 ---
 
-#### Environment Variables
+##### Environment Variables
 
 Configure the cluster endpoints in your .env file (defaults shown below):
 
@@ -376,14 +374,6 @@ Because mutual TLS (use_tls = yes and --tls-cluster yes) validates both the boot
   - TLS Web Server Authentication (serverAuth)
   - TLS Web Client Authentication (clientAuth)
 
-#### 4. Verify DNS Resolution
-
-Confirm both IPs resolve on each host before starting the stack:
-
-```bash
-getent hosts redis-cluster.internal
-```
-
 ---
 
 ## Load Balancer Configuration & TLS Requirements
@@ -399,7 +389,7 @@ To distribute IEEE 802.1X traffic across Node 1 (192.168.10.11) and Node 2 (192.
 
 ---
 
-#### Active / Passive with an Upstream RADIUS Proxy
+### Active / Passive with an Upstream RADIUS Proxy
 
 When an upstream RADIUS proxy (such as an external FreeRADIUS server) forwards certificate-only EAP-TLS authentication requests from a single source IP to the load balancer VIP (192.168.10.100), an Active / Passive topology is used for the following reasons:
 
@@ -437,8 +427,6 @@ flowchart TB
     RD1 <==>|"3b. mTLS Cluster Sync (:16379)"| RD2
     RD2 -. "5. Resume Cached TLS Session<br/>(No Full Re-Auth Needed)" .-> FR2
 ```
-
-### 
 
 ---
 
@@ -483,10 +471,6 @@ Because Citrix ADC configures Use Source IP (USIP) at the Service level rather t
 
 1. Internal Services (SVC_RADIUS-\*, -usip NO): The NetScaler replaces the client IP with its own Subnet IP (SNIP). Return traffic routes naturally back to the NetScaler without special routing rules on the backend.
 2. DMZ Services (SVC_DMZ_RADIUS-\*, -usip YES): The NetScaler preserves the original DMZ NAS/Access Point IP address so FreeRADIUS can identify individual DMZ network devices.
-
-# 
-
-### 
 
 ---
 
@@ -771,7 +755,6 @@ docker compose up -d --build
 
 ---
 
-## 
 
 ## Security & Operational Notes
 
